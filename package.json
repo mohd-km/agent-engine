@@ -1,0 +1,19 @@
+{
+  "name": "agent-engine",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": "./src/index.js",
+  "bin": {
+    "agent-mesh": "./src/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "demo": "node src/demo.js",
+    "test": "node --test",
+    "worker": "node src/worker.js",
+    "setup": "node src/setup.js"
+  },
+  "license": "MIT"
+}

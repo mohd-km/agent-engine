@@ -1,0 +1,44 @@
+import { access, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const names = ['claude', 'codex', 'gemini', 'agy'];
+export async function findExecutable(command, env = process.env) {
+  const extensions = process.platform === 'win32' ? (env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
+  const dirs = command.includes('/') || command.includes('\\') ? [''] : (env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) for (const ext of extensions) {
+    const candidate = dir ? path.join(dir, command + ext) : command + ext;
+    try { await access(candidate, constants.X_OK); if ((await stat(candidate)).isFile()) return path.resolve(candidate); } catch {}
+  }
+  return null;
+}
+export async function detectClis(env = process.env) {
+  const choices = [...(env.CLI_CMD ? [env.CLI_CMD] : []), ...names];
+  const found = [];
+  for (const command of [...new Set(choices)]) {
+    const executable = await findExecutable(command, env);
+    if (executable) found.push({ name: command, executable });
+  }
+  return found;
+}
+export async function runCli(prompt, { workspace = process.cwd(), timeoutMs = 120000, env = process.env, command, maxOutputBytes = 4 * 1024 * 1024 } = {}) {
+  if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('A prompt is required');
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 3600000) throw new Error('Invalid timeout');
+  if (!(await stat(workspace)).isDirectory()) throw new Error('Workspace must be a directory');
+  const cli = command ? { name: command, executable: await findExecutable(command, env) } : (await detectClis(env))[0];
+  if (!cli?.executable) throw new Error('No coding CLI found on PATH');
+  const name = path.basename(cli.name).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
+  const args = name === 'codex' ? ['exec', '-'] : ['claude', 'gemini', 'agy'].includes(name) ? ['-p', prompt] : [];
+  return await new Promise((resolve, reject) => {
+    const child = spawn(cli.executable, args, { cwd: workspace, env, shell: false, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    let stdout = '', stderr = '', bytes = 0, reason;
+    const stop = message => { if (reason) return; reason = message; try { if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch { child.kill('SIGKILL'); } };
+    const timer = setTimeout(() => stop('CLI timed out'), timeoutMs);
+    const collect = (chunk, stream) => { bytes += chunk.length; if (bytes > maxOutputBytes) return stop('CLI output limit exceeded'); if (stream === 'out') stdout += chunk; else stderr += chunk; };
+    child.stdout.on('data', chunk => collect(chunk, 'out')); child.stderr.on('data', chunk => collect(chunk, 'err'));
+    child.on('error', e => { clearTimeout(timer); reject(e); });
+    child.on('close', (code, signal) => { clearTimeout(timer); if (reason || code !== 0) { const e = new Error(reason || `CLI failed (${code ?? signal}): ${stderr}`); Object.assign(e, { stdout, stderr, code, signal }); reject(e); } else resolve({ cli: cli.name, stdout, stderr, code }); });
+    child.stdin.on('error', () => {}); child.stdin.end(args.length && args.at(-1) === prompt ? undefined : prompt);
+  });
+}

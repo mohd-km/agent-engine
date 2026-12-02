@@ -1,0 +1,4 @@
+[
+  {"id":"local", "kind":"local", "tags":["cpu"], "concurrency":1},
+  {"id":"worker", "kind":"cloud", "tags":["cpu"], "concurrency":2, "url":"https://worker.example.com", "tokenEnv":"WORKER_TOKEN"}
+]
