@@ -1,6 +1,6 @@
 # Multi-Node Agent Engine
 
-> This is a routing engine I built and have been using daily while managing multiple AI agents across my PC and cloud servers. I decided to clean it up and open source a standalone version now so other people can run the same multi-node setup.
+> **Open-source edition:** This is a standalone open-source version adapted from the private system I run daily. My personal setup is more complex and wired into private accounts and custom automations, so I stripped out the private layers and packaged the core functionality here so anyone can run it on their own machine.
 
 I use a unified personal AI system every day to run tasks across my own machines and coding agents. This engine is one part of that system. I decided to open-source it as a standalone tool so you can use the routing and scheduling without adopting the rest of my setup.
 
