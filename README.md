@@ -1,10 +1,10 @@
 # Multi-Node Agent Engine
 
-> **Open-source edition:** This is a standalone open-source version adapted from the private system I run daily. My personal setup is more complex and wired into private accounts and custom automations, so I stripped out the private layers and packaged the core functionality here so anyone can run it on their own machine.
+Route work across coding agents and between your computer and cloud workers, with fallbacks when a provider reaches its rate limit.
 
-I use a unified personal AI system every day to run tasks across my own machines and coding agents. This engine is one part of that system. I decided to open-source it as a standalone tool so you can use the routing and scheduling without adopting the rest of my setup.
+The standalone edition grew out of the routing engine in the [Digital Brain project](https://brain.mohammed-km.in). It works with your existing coding agents on your computer. A cloud worker is optional.
 
-It works entirely on your own PC with your existing coding agents: Claude Code, Codex, Gemini CLI, or Antigravity (`agy`). No cloud server is required. Your chosen agent may still connect to its own provider as usual.
+[Try the demo](https://engine.mohammed-km.in) · [Mohammed KM Projects](https://www.mohammed-km.in/projects)
 
 ## Quickstart
 
