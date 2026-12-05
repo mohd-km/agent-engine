@@ -9,7 +9,7 @@ import { planBatch } from './batch-planner.js';
 import { classifyTier } from './auto-router.js';
 
 export { planBatch };
-export { classifyIntent, classifyTier, engineDirective, nodeDirective, resolveIntent } from './auto-router.js';
+export { classifyCapability, classifyIntent, classifyTier, engineDirective, nodeDirective, resolveIntent } from './auto-router.js';
 
 export function route(task, mode = 'auto') {
   if (!['auto', 'fast', 'think'].includes(mode)) throw new Error('Invalid routing mode');
@@ -74,11 +74,32 @@ export class Ledger {
   }
 }
 
-export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe } = {}) {
+/** Drop opt-in accounts unless named and move reserve accounts to the end. */
+export function orderProviders(providers, { engine = 'auto' } = {}) {
+  const named = engine && engine !== 'auto' ? String(engine).toLowerCase() : '';
+  const usable = providers.filter(provider => !provider.optInOnly ||
+    (named && [provider.engine, provider.id].some(value => String(value ?? '').toLowerCase() === named)));
+  return [...usable.filter(provider => !provider.lastResort), ...usable.filter(provider => provider.lastResort)];
+}
+
+/** Move the first available account with the capability to the front. The remaining order is unchanged. */
+export async function preferCapability(providers, capability, { tier, recipe, available = async () => true } = {}) {
+  if (!capability || capability === 'general') return providers;
+  for (const provider of providers) {
+    if (provider.lastResort || (provider.requiresRecipe && !recipe) || !provider.capabilities?.includes(capability)) continue;
+    if (tier && provider.tiers && !provider.tiers.includes(tier)) continue;
+    if (await available(provider.id)) return [provider, ...providers.filter(other => other !== provider)];
+  }
+  return providers;
+}
+
+export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto' } = {}) {
   const tier = route(task, mode);
   const errors = [];
   const tried = new Set();
-  for (const provider of providers) {
+  let ordered = orderProviders(providers, { engine });
+  if (engine === 'auto' || !engine) ordered = await preferCapability(ordered, capability, { tier, recipe, available: id => ledger.available(id) });
+  for (const provider of ordered) {
     if (tried.has(provider.id) || (provider.tiers && !provider.tiers.includes(tier))) continue;
     tried.add(provider.id);
     if (!await ledger.available(provider.id)) {
@@ -94,7 +115,7 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
       return { provider: provider.id, result };
     } catch (error) {
       errors.push(new Error(provider.id + ': ' + error.message, { cause: error }));
-      if (error.status === 429 || error.code === 'RATE_LIMITED') {
+      if ([429, 503, 529].includes(error.status) || error.code === 'RATE_LIMITED') {
         await ledger.cooldown(provider.id, error.retryAfterMs ?? 60_000);
       } else if (error.status === 401 || error.code === 'SIGN_IN_REQUIRED') {
         ledger.signInRequired(provider.id);

@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { resolveIntent, loadEnv, loadNodes, localNode, schedule } from './index.js';
 import { executeJob } from './worker.js';
 
-const usage = 'Usage: agent-mesh run|plan [--mode auto|fast|think] [--engine NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] "task"';
+const usage = 'Usage: agent-mesh run|plan [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] "task"';
 
 async function main() {
   const { values, positionals: [action, ...words] } = parseArgs({
@@ -11,6 +11,7 @@ async function main() {
       mode: { type: 'string', default: 'auto' },
       engine: { type: 'string', default: 'auto' },
       node: { type: 'string', default: 'auto' },
+      capability: { type: 'string', default: 'auto' },
       context: { type: 'string', multiple: true },
       attachment: { type: 'string', multiple: true },
     },
@@ -28,6 +29,7 @@ async function main() {
     engine: values.engine,
     node: values.node,
     nodeIds: nodes.map(node => node.id),
+    capability: values.capability,
     context: values.context,
     attachments: values.attachment?.map(path => ({ path })),
     attachmentRoot: process.env.ATTACHMENT_ROOT || process.cwd(),
@@ -40,7 +42,7 @@ async function main() {
   const ramMb = Number(process.env.MIN_FREE_RAM_MB || 512);
   if (!Number.isFinite(ramMb) || ramMb < 0) throw new Error('Invalid MIN_FREE_RAM_MB');
 
-  const payload = { prompt, mode: intent.tier, engine: intent.engine };
+  const payload = { prompt, mode: intent.tier, engine: intent.engine, capability: intent.capability };
   const job = {
     ...payload,
     pcRequired: intent.pcRequired,

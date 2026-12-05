@@ -21,7 +21,7 @@ Setup detects installed tools and asks where you want tasks to run. It writes `.
 ## The four routing gates
 
 1. **Tier.** Short lookups and simple transformations use Fast. Analysis and work with dependent steps use Think. Add background with repeatable `--context` flags.
-2. **Engine.** Name Claude Code, Codex, Gemini or Antigravity to pin the engine. Auto tries the configured `CLI_CMD` first, then the supported tools in their default order.
+2. **Engine.** Name Claude Code, Codex, Gemini or Antigravity to pin the engine. Auto prefers an available CLI suited to the task. Use `--capability code_heavy|visual_ui|long_doc|general` to choose a capability explicitly. `--engine default-order` keeps the configured `CLI_CMD` and the detected tools in their existing order.
 3. **Machine.** Auto prefers a cloud worker for portable tasks. Work that requires your PC browser, local desktop or home IP stays on the PC. Pin a task with `--node pc`, `--node cloud` or a configured node ID.
 4. **Capacity.** Before dispatch, the scheduler checks capabilities, free memory and open slots. The worker checks its slots again when the request arrives.
 
@@ -43,7 +43,7 @@ Library callers can pass `attachments: [{ path, name, type }]` and `attachmentRo
 
 ### Shared quota, local sign-in
 
-Set `SHARED_QUOTA_FILE` on both nodes to the same file on a filesystem that supports exclusive file creation and atomic rename. A rate limit puts that account on hold until the retry time. Every node using the ledger sees the hold. Use the same account ID for the same provider account across nodes. Sign-in failures create a short hold in the worker's own process memory.
+Set `SHARED_QUOTA_FILE` on both nodes to the same file on a filesystem that supports exclusive file creation and atomic rename. Rate limits and reported overloads (HTTP 503 or 529) put that account on hold until the retry time, or for one minute when none is supplied. Every node using the ledger sees the hold. Use the same account ID for the same provider account across nodes. Sign-in failures create a short hold in the worker's own process memory. Library providers can declare `capabilities`, `lastResort` or `optInOnly`. Auto promotes one eligible capability match, keeps other providers in order, and leaves reserve providers at the end. Opt-in providers require an explicit engine or account ID.
 
 ### Fast retries
 

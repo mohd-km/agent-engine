@@ -200,3 +200,68 @@ test('Universal Context Link is opt-in, read-only and ignores private or ambiguo
   }
   assert.equal((await resolveIntent('Continue the task', { ...hook, lookupRelatedContext() { throw new Error('offline'); } })).relatedContext, undefined);
 });
+
+test('CLI plan classifies the request, ignores quoted cues and accepts a capability override', () => {
+  const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
+  const plan = (...args) => JSON.parse(execFileSync(process.execPath, [cli, 'plan', ...args], { encoding: 'utf8' }));
+  assert.equal(plan('Design a responsive layout').capability, 'visual_ui');
+  assert.equal(plan('Summarize this document').capability, 'long_doc');
+  assert.equal(plan('Refactor the layout module').capability, 'code_heavy');
+  assert.equal(plan('> Refactor the API\n\nCheck the date.').capability, 'general');
+  assert.equal(plan('--capability', 'long_doc', 'Read this file').capability, 'long_doc');
+});
+
+test('Auto promotes a healthy capability match and keeps opt-in and reserve accounts out of its way', async t => {
+  const ledger = new Ledger(path.join(await scratch(t), 'quota.json'));
+  const provider = (id, fields = {}) => ({ id, run: () => id, ...fields });
+  const capable = { capabilities: ['long_doc'] };
+  const providers = [
+    provider('reserve', { ...capable, lastResort: true }),
+    provider('opt-in', { ...capable, optInOnly: true }),
+    provider('default'),
+    provider('held', capable),
+    provider('recipe', { ...capable, requiresRecipe: true }),
+    provider('specialist', capable),
+  ];
+  await ledger.cooldown('held', 60_000);
+  const run = options => failover(providers, 'Summarize the document', { ledger, mode: 'fast', capability: 'long_doc', ...options });
+  assert.equal((await run()).provider, 'specialist');
+  assert.equal((await run({ recipe: 'Read it' })).provider, 'recipe');
+  assert.equal((await run({ engine: 'default-order' })).provider, 'default');
+  assert.equal((await run({ engine: 'opt-in' })).provider, 'opt-in');
+});
+
+test('worker honors auto, saved order and a named CLI with fake executables', async t => {
+  const dir = await scratch(t);
+  const originalPath = process.env.PATH;
+  const originalCli = process.env.CLI_CMD;
+  t.after(() => {
+    process.env.PATH = originalPath;
+    if (originalCli === undefined) delete process.env.CLI_CMD;
+    else process.env.CLI_CMD = originalCli;
+  });
+  for (const name of ['claude', 'gemini']) {
+    await writeFile(path.join(dir, name), '#!/bin/sh\nprintf "%s" ' + name, { mode: 0o755 });
+  }
+  process.env.PATH = dir;
+  delete process.env.CLI_CMD;
+  const ledger = new Ledger(path.join(dir, 'quota.json'));
+  const run = (engine, mode) => executeJob({ prompt: 'Design a responsive layout', engine, mode }, dir, { ledger });
+  assert.equal(await run('auto', 'fast'), 'gemini');
+  assert.equal(await run('auto', 'think'), 'gemini');
+  assert.equal(await run('default-order', 'fast'), 'claude');
+  assert.equal(await run('claude', 'think'), 'claude');
+});
+
+test('provider overload puts the failing account on hold and falls through', async t => {
+  const ledger = new Ledger(path.join(await scratch(t), 'quota.json'));
+  for (const status of [503, 529]) {
+    const id = 'busy-' + status;
+    const { provider } = await failover([
+      { id, run() { throw Object.assign(new Error('Overloaded'), { status }); } },
+      { id: 'ready', run: () => 'ok' },
+    ], 'Check the date', { ledger, mode: 'fast' });
+    assert.equal(provider, 'ready');
+    assert.equal(await ledger.available(id), false);
+  }
+});
