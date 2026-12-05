@@ -3,7 +3,7 @@ import os from 'node:os';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { detectClis, runCli } from './cli-runner.js';
-import { configuredProviders, failover, loadEnv } from './index.js';
+import { route, engineDirective, configuredProviders, failover, loadEnv } from './index.js';
 
 export function createWorker({ token = process.env.WORKER_TOKEN, workspace = process.env.WORKSPACE || process.cwd(), maxConcurrency = Number(process.env.WORKER_CONCURRENCY || 1), execute } = {}) {
   if (!token) throw new Error('WORKER_TOKEN is required');
@@ -32,9 +32,16 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
   });
 }
 export async function executeJob(job, workspace) {
-  const clis = await detectClis();
-  if (clis.length) return (await runCli(job.prompt,{workspace,timeoutMs:job.timeoutMs ?? 120000})).stdout;
-  if (job.mode === 'fast') return (await failover(configuredProviders(),job.prompt,{mode:'fast'})).result;
+  const { engine, named } = job.engine === undefined
+    ? engineDirective(job.prompt)
+    : engineDirective('', job.engine);
+  const tier = route(job.prompt, job.mode);
+  const options = { workspace, timeoutMs: job.timeoutMs ?? 120000 };
+  if (named) return (await runCli(job.prompt, { ...options, command: engine })).stdout;
+
+  const [cli] = await detectClis();
+  if (cli) return (await runCli(job.prompt, { ...options, command: cli.name })).stdout;
+  if (tier === 'fast') return (await failover(configuredProviders(), job.prompt, { mode: tier })).result;
   throw new Error('No coding CLI available; API fallback requires mode fast');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

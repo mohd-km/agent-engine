@@ -4,10 +4,13 @@ import os from 'node:os';
 import {randomUUID, createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 
+import { classifyTier } from './auto-router.js';
+
+export { classifyIntent, classifyTier, engineDirective, nodeDirective } from './auto-router.js';
+
 export function route(task, mode = 'auto') {
-  if (!['auto','fast','think'].includes(mode)) throw new Error('Invalid routing mode');
-  if (mode !== 'auto') return mode;
-  return /\b(analy[sz]e|architecture|debug|design|complex|reason|prove|refactor|compare)\b/i.test(String(task)) || String(task).length > 500 ? 'think' : 'fast';
+  if (!['auto', 'fast', 'think'].includes(mode)) throw new Error('Invalid routing mode');
+  return mode === 'auto' ? classifyTier(task).tier : mode;
 }
 async function readJson(file, fallback) { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch(e) { if(e.code === 'ENOENT') return fallback; throw e; } }
 async function atomic(file, data) { await fs.mkdir(path.dirname(file),{recursive:true}); const tmp = `${file}.${randomUUID()}.tmp`; try { await fs.writeFile(tmp,JSON.stringify(data,null,2),{mode:0o600}); await fs.rename(tmp,file); } finally { await fs.rm(tmp,{force:true}); } }
