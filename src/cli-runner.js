@@ -47,6 +47,8 @@ export async function runCli(prompt, { workspace = process.cwd(), timeoutMs = 12
           error.status = 429;
           const retryAfter = /^Retry-After:\s*(\d+)\s*$/im.exec(stderr);
           if (retryAfter) error.retryAfterMs = Number(retryAfter[1]) * 1000;
+        } else if (!reason && /\bhttp(?: status)?[ :]+(?:503|529)\b/i.test(stderr)) {
+          error.status = 503;
         } else if (!reason && /\b(?:http(?: status)?[ :]+401|sign[ -]?in required|not logged in|please (?:sign|log) in)\b/i.test(stderr)) {
           error.status = 401;
         }

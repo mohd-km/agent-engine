@@ -137,10 +137,28 @@ export function classifyTier(text, requested = 'auto', context = '') {
   return { tier: 'fast', why: 'short/direct request' };
 }
 
+const CODE_HEAVY = /\b(code|refactor|debug|implement|build|tests?|unit tests?|migrat\w*|audit|script|backend|frontend|api|deploy|benchmark|repo|multi[- ]file|end[- ]to[- ]end|full[- ]?stack|fix|patch|rewrite|pipeline|investigat\w*|analy[sz]\w*)\b/i;
+const VISUAL_UI = /\b(visual|ui mockup|wireframe|screenshot|design|css|layout|canvas|typography|icon|styling|responsive|dark mode|light mode)\b/i;
+const LONG_DOC = /\b(long (?:doc|document|pdf|transcript|book)|read (?:the )?(?:entire|whole|full) (?:pdf|book|doc|document|transcript)|contract|agreement|literature review|summari[sz]e (?:the |this )?(?:pdf|book|transcript|document))\b/i;
+const CAPABILITIES = ['code_heavy', 'visual_ui', 'long_doc'];
+
+/** Pick the strength to prefer for Auto routing. Quoted and forwarded text is ignored. */
+export function classifyCapability(text, requested = 'auto') {
+  const chosen = String(requested ?? 'auto').trim().toLowerCase();
+  if (CAPABILITIES.includes(chosen) || chosen === 'general') return { capability: chosen, capabilityWhy: 'chosen by caller' };
+  if (chosen !== 'auto') throw new Error('Invalid capability');
+  const task = withoutDirectives(requestText(text));
+  const code = CODE_HEAVY.test(task);
+  if (VISUAL_UI.test(task) && !code) return { capability: 'visual_ui', capabilityWhy: 'visual or layout work' };
+  if (LONG_DOC.test(task) && !code) return { capability: 'long_doc', capabilityWhy: 'long document' };
+  if (code) return { capability: 'code_heavy', capabilityWhy: 'code or analysis work' };
+  return { capability: 'general', capabilityWhy: 'no specific strength needed' };
+}
+
 /** Resolve tier, engine, and placement. The scheduler checks live capacity separately. */
 export function classifyIntent(text, {
   tier = 'auto', engine = 'auto', node = 'auto', nodeIds = [], context = '', ownChrome = false, pcReason = '',
-  attachments = [], attachmentRoot,
+  attachments = [], attachmentRoot, capability = 'auto',
 } = {}) {
   const requestedNode = nodeDirective(text, nodeIds) ?? normalizeNode(node);
   const dir = directiveText(text);
@@ -158,6 +176,7 @@ export function classifyIntent(text, {
   return {
     ...classifyTier(text, tier, excerpts),
     ...engineDirective(text, engine),
+    ...classifyCapability(text, capability),
     requestedNode,
     node: requestedNode === 'auto' ? (pcRequired ? 'pc' : 'cloud') : requestedNode,
     pcRequired,
