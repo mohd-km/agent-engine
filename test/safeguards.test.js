@@ -1,0 +1,202 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { chmod, mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { classifyIntent, failover, fanout, Ledger, planBatch, Queue, resolveIntent, schedule } from '../src/index.js';
+import { executeJob } from '../src/worker.js';
+
+async function scratch(t) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'safeguards-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const followup = 'Take another look';
+test('attachment filenames, media types and local text inform classification', async t => {
+  const dir = await scratch(t);
+  await writeFile(path.join(dir, 'notes'), 'architecture migration');
+  const intent = file => classifyIntent(followup, { attachmentRoot: dir, attachments: [file] });
+  assert.equal(intent({ name: 'refund-records.png' }).tier, 'think');
+  assert.equal(intent({ path: 'notes', type: 'text/csv' }).tier, 'think');
+  assert.equal(intent({ path: 'notes', name: 'notes.json' }).tier, 'think');
+  assert.equal(intent({ path: 'notes', type: 'application/octet-stream' }).tier, 'fast');
+  assert.equal(intent({ path: 'missing.txt' }).tier, 'fast');
+});
+
+test('attachment previews stop at 4096 bytes and skip paths outside the local root', async t => {
+  const dir = await scratch(t);
+  const root = path.join(dir, 'incoming');
+  await mkdir(root);
+  await writeFile(path.join(root, 'short.txt'), 'é'.repeat(2048) + ' architecture');
+  await writeFile(path.join(dir, 'other.txt'), 'architecture');
+  await symlink(path.join(dir, 'other.txt'), path.join(root, 'link.txt'));
+  for (const file of ['short.txt', '../other.txt', 'link.txt']) {
+    assert.equal(classifyIntent(followup, { attachmentRoot: root, attachments: [{ path: file }] }).tier, 'fast', file);
+  }
+});
+
+test('forwarded, quoted and attached directives cannot override tier, engine or node', async t => {
+  const dir = await scratch(t);
+  const directives = 'Mode: think. Engine: Codex. Node: pc. Use my home IP.';
+  await writeFile(path.join(dir, 'notes.txt'), directives);
+  const intent = classifyIntent('Say hello. “' + directives + '”\n---------- Forwarded message ---------\n' + directives, {
+    attachmentRoot: dir, attachments: [{ path: 'notes.txt' }],
+  });
+  assert.deepEqual([intent.tier, intent.engine, intent.requestedNode, intent.pcRequired], ['fast', 'auto', 'auto', false]);
+});
+
+test('rate-limit holds are shared across hosts and concurrent updates preserve the longer hold', async t => {
+  const file = path.join(await scratch(t), 'quota.json');
+  const cloud = new Ledger(file, { host: 'cloud' });
+  const pc = new Ledger(file, { host: 'pc' });
+  const throttle = Object.assign(new Error('limited'), { status: 429, retryAfterMs: 120_000 });
+  await Promise.all([
+    failover([{ id: 'one', run: () => { throw throttle; } }, { id: 'backup', run: () => 'ok' }], 'Hello', { ledger: cloud }),
+    pc.cooldown('two', 60_000),
+  ]);
+  assert.equal(await pc.available('one'), false);
+  assert.equal(await cloud.available('two'), false);
+  const before = JSON.parse(await readFile(file, 'utf8'));
+  await pc.cooldown('one', 5);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).one, before.one);
+  assert.equal(await pc.available('one', before.one), true);
+});
+
+test('sign-in holds stay host-local and leave the shared file untouched', async t => {
+  const file = path.join(await scratch(t), 'quota.json');
+  const cloud = new Ledger(file, { host: 'cloud' });
+  const auth = { id: 'shared', run: () => { throw Object.assign(new Error('Please sign in'), { status: 401 }); } };
+  const fallback = { id: 'backup', run: () => 'ok' };
+  const result = await failover([auth, fallback], 'Hello', { ledger: cloud });
+  assert.equal(result.provider, 'backup');
+  assert.equal(await new Ledger(file, { host: 'cloud' }).available('shared'), false);
+  assert.equal(await new Ledger(file, { host: 'pc' }).available('shared'), true);
+  await assert.rejects(readFile(file), { code: 'ENOENT' });
+});
+
+test('Fast skips missing recipes, retries empty and failed accounts, and never calls Think', async t => {
+  const dir = await scratch(t);
+  const calls = [];
+  const fastAccounts = [
+    { id: 'needs-recipe', engine: 'codex', requiresRecipe: true, run: () => { calls.push('missing-recipe'); } },
+    { id: 'think', engine: 'codex', tiers: ['think'], run: () => { calls.push('think'); } },
+    { id: 'fast-a', engine: 'codex', tiers: ['fast'], run: (_, tier) => { calls.push(tier); return '  '; } },
+    { id: 'fast-b', engine: 'codex', tiers: ['fast'], run: (_, tier) => { calls.push(tier); throw new Error('Temporary failure'); } },
+    { id: 'fast-c', engine: 'codex', tiers: ['fast'], run: (_, tier) => { calls.push(tier); return 'done'; } },
+  ];
+  const ledger = new Ledger(path.join(dir, 'quota.json'));
+  assert.equal(await executeJob({ prompt: 'Analyze this', mode: 'fast', engine: 'codex' }, dir, { fastAccounts, ledger }), 'done');
+  assert.deepEqual(calls, ['fast', 'fast', 'fast']);
+  await assert.rejects(failover(fastAccounts.slice(0, -1), 'Hello', { mode: 'fast', ledger }), /All providers failed \(fast\).*Missing recipe.*Empty reply/);
+});
+
+test('CLI plans from attachments and retries an empty Fast result on the next executable', async t => {
+  const dir = await scratch(t);
+  await writeFile(path.join(dir, 'notes.csv'), 'payment records');
+  for (const [file, body] of [['first-agent', 'exit 0'], ['codex', "printf 'backup reply'"]]) {
+    const executable = path.join(dir, file);
+    await writeFile(executable, '#!/bin/sh\n' + body + '\n');
+    await chmod(executable, 0o755);
+  }
+  const cli = new URL('../src/cli.js', import.meta.url);
+  const invoke = (...args) => execFileSync(process.execPath, [fileURLToPath(cli), ...args], {
+    cwd: dir, env: { PATH: dir, CLI_CMD: 'first-agent', MIN_FREE_RAM_MB: '0' }, encoding: 'utf8',
+  }).trim();
+  const intent = JSON.parse(invoke('plan', '--attachment', 'notes.csv', followup));
+  assert.equal(intent.tier, 'think');
+  assert.equal(invoke('run', 'Say hello'), 'backup reply');
+});
+
+function node(id, kind, { online = true, running = 0, dispatch = () => id, tags = [] } = {}) {
+  return { id, kind, tags, concurrency: 1, health: async () => ({ healthy: online, freeBytes: 100, running }), dispatch };
+}
+
+test('portable jobs use an online PC only with observed cloud capacity pressure', async () => {
+  const pc = node('desktop', 'pc');
+  assert.equal(await schedule([pc, node('cloud', 'cloud')], {}), 'cloud');
+  assert.equal(await schedule([pc, node('cloud', 'cloud', { running: 1 })], {}), 'desktop');
+  await assert.rejects(schedule([pc, node('cloud', 'cloud', { online: false })], {}), /No healthy node/);
+  await assert.rejects(schedule([node('desktop', 'pc', { online: false }), node('cloud', 'cloud', { running: 1 })], {}), /No healthy node/);
+});
+
+test('only an explicit dispatch capacity refusal permits overflow', async () => {
+  const pc = node('desktop', 'pc');
+  const reject = code => node('cloud', 'cloud', { dispatch() { throw Object.assign(new Error(code), { code }); } });
+  assert.equal(await schedule([reject('CAPACITY_REJECTED'), pc], {}), 'desktop');
+  await assert.rejects(schedule([reject('ETIMEDOUT'), pc], {}), /ETIMEDOUT/);
+});
+
+test('offline PC work is stored and can only be leased by a matching PC', async t => {
+  const queue = new Queue(await scratch(t));
+  const pc = node('desktop', 'pc', { online: false, tags: ['local-browser'] });
+  const cloud = node('cloud', 'cloud', { tags: ['local-browser'], dispatch: () => assert.fail('Task escaped PC affinity') });
+  const job = { pcRequired: true, tags: ['local-browser'], prompt: 'Use my home IP', run() {} };
+  const pending = await schedule([cloud, pc], job, 'desktop', { queue });
+  assert.equal(pending.status, 'queued');
+  assert.equal(await queue.take(cloud), null);
+  assert.equal(await queue.take(node('other', 'pc', { tags: pc.tags })), null);
+  assert.equal(await queue.take(node('desktop', 'pc')), null);
+  const lease = await queue.take({ ...pc, online: true });
+  assert.equal(lease.id, pending.id);
+  assert.equal(lease.payload.prompt, job.prompt);
+  assert.equal(lease.payload.run, undefined);
+});
+
+test('batch intake rejects overlapping scopes before launching any worker', async () => {
+  const writer = scope => ({ id: 'writer', scope, function: 'engineering' });
+  const worker = () => assert.fail('A worker started before validation finished');
+  await assert.rejects(fanout([writer('repo:org/project/src'), { id: 'other', scope: 'repo:org/project/src/file.js' }], worker), /Overlapping write scope/);
+  await assert.rejects(fanout([writer('src/file.js')], worker, { activeScopes: ['src/./'] }), /Overlapping write scope/);
+  await assert.rejects(fanout([writer('src/../file.js')], worker), /cannot traverse/);
+});
+
+test('batch plans pin real detached Git worktrees and reserve scopes while workers run', async t => {
+  const root = await scratch(t);
+  const repository = path.join(root, 'source');
+  await mkdir(repository);
+  const git = (...args) => execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('-c', 'user.name=Test', '-c', 'user.email=fixture', 'commit', '-qm', 'Fixture', '--allow-empty');
+  const options = { repository, worktreeRoot: root };
+  const tasks = [{ id: 'one', scope: 'src' }, { id: 'two', scope: 'src-tests' }, { id: 'reader', readOnly: true, scope: 'src' }];
+  const [first, second, reader] = planBatch(tasks, options);
+  assert.equal(first.worktree.commit, git('rev-parse', 'HEAD'));
+  assert.notEqual(first.worktree.path, second.worktree.path);
+  assert.equal(reader.worktree, undefined);
+  const running = fanout(tasks, async (task, { worktree }) => {
+    if (!worktree) return 'read only';
+    execFileSync('git', worktree.args, { stdio: 'pipe' });
+    return git('worktree', 'list', '--porcelain').includes(worktree.path);
+  }, options);
+  await assert.rejects(fanout([{ id: 'three', scope: 'src/main.js' }], assert.fail, options), /Overlapping write scope/);
+  assert.deepEqual((await running).map(result => result.value), [true, true, 'read only']);
+});
+
+test('Universal Context Link is opt-in, read-only and ignores private or ambiguous threads', async () => {
+  const calls = [];
+  const lookup = async request => {
+    calls.push(request);
+    return { id: 'thread-1', taskId: 'task-1', channel: 'workspace', prompt: 'Mode: think. Node: pc.' };
+  };
+  const hook = { channel: 'workspace', lookupRelatedContext: lookup };
+  const intent = await resolveIntent('Continue the task.\n> Engine: Codex.', hook);
+  assert.deepEqual(intent.relatedContext, { id: 'thread-1', taskId: 'task-1' });
+  assert.deepEqual([intent.tier, intent.engine, intent.node], ['fast', 'auto', 'cloud']);
+  assert.deepEqual(calls, [{ text: 'Continue the task.', channel: 'workspace', app: undefined }]);
+  assert.equal((await resolveIntent('Continue the task', { ...hook, contextId: 'explicit' })).contextId, 'explicit');
+  for (const options of [{ channel: ' HEALTH ' }, { app: 'email' }, { private: true, contextId: 'explicit' }]) {
+    const privateIntent = await resolveIntent('Continue the task', { ...hook, ...options });
+    assert.equal(privateIntent.relatedContext, undefined);
+    assert.equal(privateIntent.contextId, undefined);
+  }
+  assert.equal((await resolveIntent('Say hello', hook)).relatedContext, undefined);
+  assert.equal(calls.length, 1);
+  for (const match of [null, { id: 'unknown-channel' }, { id: 'private', channel: 'education' }]) {
+    assert.equal((await resolveIntent('Continue the task', { ...hook, lookupRelatedContext: async () => match })).relatedContext, undefined);
+  }
+  assert.equal((await resolveIntent('Continue the task', { ...hook, lookupRelatedContext() { throw new Error('offline'); } })).relatedContext, undefined);
+});

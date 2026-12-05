@@ -18,9 +18,12 @@ node src/cli.js run "Analyse this project's architecture"
 
 Setup detects installed tools and asks where you want tasks to run. It writes `.env` and `nodes.json` and asks before it replaces either file. To inspect installed tools without writing configuration, run `node src/setup.js --non-interactive --check`.
 
-## How Auto routes a request
+## The four routing gates
 
-Short lookups and simple transformations use `fast`. Analysis, work with dependent steps and longer requests go to `think`. A follow-up like “Take another look” can go to `think` when you give it notes about a payment migration. Pass those notes with `--context`, which you can repeat for several excerpts.
+1. **Tier.** Short lookups and simple transformations use Fast. Analysis and work with dependent steps use Think. Add background with repeatable `--context` flags.
+2. **Engine.** Name Claude Code, Codex, Gemini or Antigravity to pin the engine. Auto tries the configured `CLI_CMD` first, then the supported tools in their default order.
+3. **Machine.** Auto prefers a cloud worker for portable tasks. Work that requires your PC browser, local desktop or home IP stays on the PC. Pin a task with `--node pc`, `--node cloud` or a configured node ID.
+4. **Capacity.** Before dispatch, the scheduler checks capabilities, free memory and open slots. The worker checks its slots again when the request arrives.
 
 ```bash
 node src/cli.js plan --context "Compare risks in the payment migration" "Take another look"
@@ -28,13 +31,41 @@ node src/cli.js plan --mode think --engine claude "Mode: fast. Engine: Codex. Co
 node src/cli.js run --node pc "Use Claude Code. Review these changes."
 ```
 
-Instructions in the task text take priority over flags. `Mode: auto` resets a mode flag, and `Engine: auto` and `Node: auto` do the same for engine and placement. Code blocks, quoted directives and context excerpts cannot override the route. The classifier runs locally with fixed rules and returns a reason. The `plan` command prints that reason without contacting a worker or starting an agent.
+Routing instructions in the request take priority over flags. `Mode: auto`, `Engine: auto` and `Node: auto` reset their respective flags. A cloud override conflicts with an explicit PC requirement and stops the task. The `plan` command prints the route and reason before contacting any worker.
 
-Auto tries cloud workers first for portable tasks, then uses a local node if none have capacity. Work that requires your PC browser, local desktop or home IP stays on the PC. Use `--node pc`, `--node cloud` or a configured node ID to pin a task. A cloud override conflicts with an explicit PC requirement and stops the task.
+## Production safeguards
 
-Name Claude Code, Codex, Gemini or Antigravity to select its executable on the chosen machine. With `--engine auto`, the worker tries the configured `CLI_CMD` first, then the supported tools in their default order. Set `CLI_CMD` to a single executable name or path. Custom tools receive the prompt on standard input. The tier classifies the request and gates the optional text API fallback. Coding tools keep their own model and reasoning settings. If no coding tool is installed, an API configured on the worker can handle `fast` tasks in Auto. Provider charges may apply.
+### Attachments and quoted material
 
-For use from JavaScript, import `classifyIntent` or `classifyTier` from `agent-engine`. You can pass one string or an array of excerpts as `context` to `classifyIntent`. It returns the tier, engine, preferred node and reasons. Capacity checks happen when a job is scheduled.
+Use `--attachment notes.csv` alongside your prompt. Agent Engine checks filenames and supplied media types. It reads up to 4 KB per file for up to six local plain-text, Markdown, CSV, TSV or JSON attachments under the current directory or `ATTACHMENT_ROOT`. Attachments and context excerpts inform the complexity check. Quoted instructions, fenced code and forwarded message blocks cannot set the tier, engine or machine. Attachment previews stay on the submitting machine.
+
+Library callers can pass `attachments: [{ path, name, type }]` and `attachmentRoot` to `classifyIntent`. With no attachment root, classification uses filename and media type only.
+
+### Shared quota, local sign-in
+
+Set `SHARED_QUOTA_FILE` on both nodes to the same file on a filesystem that supports exclusive file creation and atomic rename. A rate limit puts that account on hold until the retry time. Every node using the ledger sees the hold. Use the same account ID for the same provider account across nodes. Sign-in failures create a short hold in the worker's own process memory.
+
+### Fast retries
+
+If a Fast account fails, returns an empty reply or requires a missing recipe, the worker tries the next eligible Fast account. It reports failure when the Fast list is exhausted. A named engine limits retries to that engine. Coding tools keep their configured models and reasoning settings. With Auto and no installed coding CLI, configured API providers can handle Fast requests. Provider charges may apply.
+
+Worker integrations can supply `fastAccounts` to `createWorker` or `executeJob`. Each account has an `id` and `run(prompt, tier, { recipe })`. Set `engine` to make the account eligible for a named route, and set `requiresRecipe` if it needs `job.recipe`.
+
+### Cloud and PC routing
+
+A portable Auto job goes to an online PC when an eligible cloud worker reaches its memory or slot limit and no cloud worker accepts the job. A cloud connection failure alone leaves the job undispatched. An unconfirmed dispatch could already be running, so the scheduler stops there. A PC-only installation runs portable tasks locally.
+
+When the PC is offline, a PC-required job is saved in `data/queue` with its placement and capability requirements. For a remote desktop, configure the node with `kind: "pc"`. A PC queue runner can lease the job after reconnecting with `queue.take({ id, kind: "pc", tags })` and complete it with `queue.finish`. The library also accepts a shared `Queue` instance through the scheduler's options. The CLI reports a queued ID. A queue runner is required to replay it.
+
+### Parallel write scopes
+
+Give each engineering writer a concrete `scope`, such as `src/router`, and mark readers with `readOnly: true`. Use one scope convention across a batch and its active writers. For example, use repository-relative paths for a single checkout or `repo:org/project/src/router` for several repositories. Intake rejects overlapping scopes, including a directory and a file inside it, before any worker starts.
+
+Call `planBatch(tasks, { repository, worktreeRoot, activeScopes })` to validate the batch and get detached Git worktree commands pinned to one commit. Use an existing worktree root outside the source checkout. `fanout` gives each writer its plan and reserves the scope for the duration of its callback in that process. The caller runs the worktree command and starts the writer in the assigned directory. A coordinator running across processes supplies active write scopes at intake.
+
+### Universal Context Link
+
+Integrations can call `resolveIntent` with a known `contextId` or pass a read-only `lookupRelatedContext` adapter for Memory Hub's Universal Task Thread. The adapter receives the continuation text and source channel. It returns one clear match as `{ id, taskId, channel }` or returns nothing. The engine includes the matched IDs in `relatedContext`. The link leaves the prompt and route untouched. Private source and target channels are skipped, and an unavailable lookup leaves the task usable.
 
 ## Optional cloud worker
 
@@ -63,6 +94,7 @@ flowchart LR
   C --> D{"Check free memory and worker slots"}
   D -->|Eligible PC has room| E["Run on PC"]
   D -->|Cloud selected and available| F["Run on cloud worker"]
+  D -->|PC required and offline| I["Queue for the PC"]
   D -->|No eligible machine has room| H["Report capacity error"]
   E --> G["Return task result"]
   F --> G
@@ -83,4 +115,4 @@ Agent Engine grew out of the [Digital Brain project](https://brain.mohammed-km.i
 | **Personal Network and People Graph** | Human-first personal CRM for circles, warm intro paths, meeting prep, and opportunities | [people.mohammed-km.in](https://people.mohammed-km.in) | [mohd-km/people-network](https://github.com/mohd-km/people-network) |
 | **Telegram Agent Control Desk** | Mobile chat front door with allowlist auth, inline Approve/Decline buttons, and briefings | [telegram.mohammed-km.in](https://telegram.mohammed-km.in) | [mohd-km/telegram-agent](https://github.com/mohd-km/telegram-agent) |
 | **AI Voice Desk Bridge** | Real-time phone front door with strict Owner vs. Guest lanes and mid-call tool calling | [voice.mohammed-km.in](https://voice.mohammed-km.in) | [mohd-km/voice-agent-bridge](https://github.com/mohd-km/voice-agent-bridge) |
-\nMIT license.\n
+MIT license.

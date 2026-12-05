@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { classifyIntent, loadEnv, loadNodes, localNode, schedule } from './index.js';
+import { resolveIntent, loadEnv, loadNodes, localNode, schedule } from './index.js';
 import { executeJob } from './worker.js';
 
-const usage = 'Usage: agent-mesh run|plan [--mode auto|fast|think] [--engine NAME] [--node PC_OR_WORKER] [--context TEXT] "task"';
+const usage = 'Usage: agent-mesh run|plan [--mode auto|fast|think] [--engine NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] "task"';
 
 async function main() {
   const { values, positionals: [action, ...words] } = parseArgs({
@@ -12,6 +12,7 @@ async function main() {
       engine: { type: 'string', default: 'auto' },
       node: { type: 'string', default: 'auto' },
       context: { type: 'string', multiple: true },
+      attachment: { type: 'string', multiple: true },
     },
     allowPositionals: true,
   });
@@ -22,12 +23,14 @@ async function main() {
   await loadEnv();
   const configured = await loadNodes(process.env.NODES_CONFIG || 'nodes.json');
   const nodes = configured.length ? configured : [localNode()];
-  const intent = classifyIntent(prompt, {
+  const intent = await resolveIntent(prompt, {
     tier: values.mode,
     engine: values.engine,
     node: values.node,
     nodeIds: nodes.map(node => node.id),
     context: values.context,
+    attachments: values.attachment?.map(path => ({ path })),
+    attachmentRoot: process.env.ATTACHMENT_ROOT || process.cwd(),
   });
   if (action === 'plan') {
     console.log(JSON.stringify(intent, null, 2));
@@ -40,19 +43,13 @@ async function main() {
   const payload = { prompt, mode: intent.tier, engine: intent.engine };
   const job = {
     ...payload,
+    pcRequired: intent.pcRequired,
     ramBytes: ramMb * 1024 * 1024,
     run: () => executeJob(payload, process.env.WORKSPACE || process.cwd()),
   };
 
-  let candidates = intent.pcRequired ? nodes.filter(node => node.kind === 'local') : nodes;
-  if (intent.requestedNode === 'auto' && !intent.pcRequired) {
-    candidates = [...candidates.filter(node => node.kind === 'cloud'), ...candidates.filter(node => node.kind !== 'cloud')];
-  } else if (intent.node === 'cloud') {
-    candidates = candidates.filter(node => node.kind === 'cloud');
-  } else if (intent.node !== 'pc') {
-    candidates = candidates.filter(node => node.id.toLowerCase() === intent.node);
-  }
-  console.log(await schedule(candidates, job));
+  const result = await schedule(nodes, job, intent.requestedNode);
+  console.log(result?.status === 'queued' ? JSON.stringify(result) : result);
 }
 
 try {

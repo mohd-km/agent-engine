@@ -38,7 +38,23 @@ export async function runCli(prompt, { workspace = process.cwd(), timeoutMs = 12
     const collect = (chunk, stream) => { bytes += chunk.length; if (bytes > maxOutputBytes) return stop('CLI output limit exceeded'); if (stream === 'out') stdout += chunk; else stderr += chunk; };
     child.stdout.on('data', chunk => collect(chunk, 'out')); child.stderr.on('data', chunk => collect(chunk, 'err'));
     child.on('error', e => { clearTimeout(timer); reject(e); });
-    child.on('close', (code, signal) => { clearTimeout(timer); if (reason || code !== 0) { const e = new Error(reason || `CLI failed (${code ?? signal}): ${stderr}`); Object.assign(e, { stdout, stderr, code, signal }); reject(e); } else resolve({ cli: cli.name, stdout, stderr, code }); });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      if (reason || code !== 0) {
+        const error = new Error(reason || `CLI failed (${code ?? signal}): ${stderr}`);
+        Object.assign(error, { stdout, stderr, code, signal });
+        if (!reason && /\b(?:http(?: status)?[ :]+429|too many requests|rate limit(?:ed| exceeded)?|quota exceeded|usage limit reached|resource_exhausted)\b/i.test(stderr)) {
+          error.status = 429;
+          const retryAfter = /^Retry-After:\s*(\d+)\s*$/im.exec(stderr);
+          if (retryAfter) error.retryAfterMs = Number(retryAfter[1]) * 1000;
+        } else if (!reason && /\b(?:http(?: status)?[ :]+401|sign[ -]?in required|not logged in|please (?:sign|log) in)\b/i.test(stderr)) {
+          error.status = 401;
+        }
+        reject(error);
+      } else {
+        resolve({ cli: cli.name, stdout, stderr, code });
+      }
+    });
     child.stdin.on('error', () => {}); child.stdin.end(args.length && args.at(-1) === prompt ? undefined : prompt);
   });
 }
