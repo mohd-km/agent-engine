@@ -1,3 +1,5 @@
+import { attachmentExcerpts, resolveContext } from './routing-context.js';
+
 const ENGINE_ALIASES = new Map([
   ['claude', 'claude'], ['claude code', 'claude'], ['claude-code', 'claude'],
   ['codex', 'codex'], ['co-dex', 'codex'], ['co dex', 'codex'], ['code x', 'codex'],
@@ -24,7 +26,9 @@ const MODE_LABEL = 'mode|tier|effort';
 
 function requestText(text) {
   return String(text ?? '').replace(/^[ \t]*(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[ \t]*\r?$|(?![\s\S]))/gm, ' ')
-    .replace(/^[ \t]*>[^\n]*/gm, ' ').trim();
+    .replace(/^[ \t]*>[^\n]*/gm, ' ')
+    .replace(/^[ \t]*(?:[- ]*(?:begin )?forwarded (?:message|email)[- ]*:?|[- ]*original message[- ]*|forwarded from[^\n]*)(?:\r?$)[\s\S]*/im, ' ')
+    .trim();
 }
 
 function directiveText(text) {
@@ -136,6 +140,7 @@ export function classifyTier(text, requested = 'auto', context = '') {
 /** Resolve tier, engine, and placement. The scheduler checks live capacity separately. */
 export function classifyIntent(text, {
   tier = 'auto', engine = 'auto', node = 'auto', nodeIds = [], context = '', ownChrome = false, pcReason = '',
+  attachments = [], attachmentRoot,
 } = {}) {
   const requestedNode = nodeDirective(text, nodeIds) ?? normalizeNode(node);
   const dir = directiveText(text);
@@ -146,12 +151,22 @@ export function classifyIntent(text, {
   if (!reason && requestedNode === 'pc') reason = 'PC explicitly requested';
   const pcRequired = Boolean(reason);
   if (pcRequired && requestedNode === 'cloud') throw new Error('PC-required task cannot run on cloud');
+  const excerpts = [
+    ...attachmentExcerpts(attachments, attachmentRoot),
+    ...(Array.isArray(context) ? context : [context]).slice(0, 12),
+  ];
   return {
-    ...classifyTier(text, tier, context),
+    ...classifyTier(text, tier, excerpts),
     ...engineDirective(text, engine),
     requestedNode,
     node: requestedNode === 'auto' ? (pcRequired ? 'pc' : 'cloud') : requestedNode,
     pcRequired,
     reason: reason || (requestedNode === 'auto' ? 'cloud preferred for portable work' : 'node explicitly requested'),
   };
+}
+
+/** Optionally link to a context service after completing local classification. */
+export async function resolveIntent(text, options = {}) {
+  const intent = classifyIntent(text, options);
+  return { ...intent, ...await resolveContext(directiveText(text), options) };
 }

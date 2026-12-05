@@ -14,7 +14,7 @@ for (const [label, prompt, options] of examples) {
 }
 const bad={id:'primary',run:async()=>{const e=new Error('simulated rate limit');e.status=429;throw e;}},good={id:'backup',run:async()=> 'completed'};
 console.log('Failover:',await failover([bad,good],'hello',{ledger:new Ledger(path.join(dir,'ledger.json'))}));
-const nodes=[{id:'cloud',concurrency:1,health:async()=>({healthy:true,freeBytes:100,running:1}),dispatch:async()=> 'cloud'},{id:'local',concurrency:1,health:async()=>({healthy:true,freeBytes:100,running:0}),dispatch:async()=> 'local'}];console.log('Scheduler overflow:',await schedule(nodes,{ramBytes:10}));
+const nodes=[{id:'cloud',kind:'cloud',concurrency:1,health:async()=>({healthy:true,freeBytes:100,running:1}),dispatch:async()=> 'cloud'},{id:'local',kind:'local',concurrency:1,health:async()=>({healthy:true,freeBytes:100,running:0}),dispatch:async()=> 'local'}];console.log('Scheduler overflow:',await schedule(nodes,{ramBytes:10}));
 console.log('Parallel results:',await fanout([{id:'a'},{id:'b'}],async t=>`done ${t.id}`));
 const q=new Queue(dir);await q.enqueue({task:'example'});await q.take('node-a',0);console.log('Reaped stale jobs:',(await q.reap()).length);
 }finally{await rm(dir,{recursive:true,force:true});}
