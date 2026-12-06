@@ -1,9 +1,18 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { resolveIntent, loadEnv, loadNodes, localNode, schedule } from './index.js';
+import {
+  answerFast,
+  auditExecutionTrail,
+  formatTrailAudit,
+  resolveIntent,
+  loadEnv,
+  loadNodes,
+  localNode,
+  schedule,
+} from './index.js';
 import { executeJob } from './worker.js';
 
-const usage = 'Usage: agent-mesh run|plan [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] "task"';
+const usage = 'Usage: agent-mesh run|plan|fast|audit [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] "task"';
 
 async function main() {
   const { values, positionals: [action, ...words] } = parseArgs({
@@ -14,14 +23,40 @@ async function main() {
       capability: { type: 'string', default: 'auto' },
       context: { type: 'string', multiple: true },
       attachment: { type: 'string', multiple: true },
+      'data-dir': { type: 'string', default: 'data' },
+      'local-model': { type: 'boolean', default: false },
+      days: { type: 'string', default: '7' },
+      trail: { type: 'string', multiple: true },
+      markdown: { type: 'boolean', default: false },
     },
     allowPositionals: true,
   });
+
+  await loadEnv();
+
+  if (action === 'audit') {
+    const days = Number(values.days);
+    if (!Number.isFinite(days) || days <= 0) throw new Error('Invalid --days value');
+    const files = values.trail?.length ? values.trail : [ `${values['data-dir']}/trail.jsonl` ];
+    const report = await auditExecutionTrail(files, { days });
+    console.log(values.markdown ? formatTrailAudit(report) : JSON.stringify(report, null, 2));
+    return;
+  }
+
   const prompt = words.join(' ');
+  if (action === 'fast') {
+    if (!prompt.trim()) throw new Error(usage);
+    const result = await answerFast(prompt, {
+      dataDir: values['data-dir'],
+      allowLocalModel: values['local-model'],
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
   if (!['run', 'plan'].includes(action) || !prompt.trim()) throw new Error(usage);
   if (!['auto', 'fast', 'think'].includes(values.mode)) throw new Error('Invalid routing mode');
 
-  await loadEnv();
   const configured = await loadNodes(process.env.NODES_CONFIG || 'nodes.json');
   const nodes = configured.length ? configured : [localNode()];
   const intent = await resolveIntent(prompt, {
@@ -42,7 +77,7 @@ async function main() {
   const ramMb = Number(process.env.MIN_FREE_RAM_MB || 512);
   if (!Number.isFinite(ramMb) || ramMb < 0) throw new Error('Invalid MIN_FREE_RAM_MB');
 
-  const payload = { prompt, mode: intent.tier, engine: intent.engine, capability: intent.capability };
+  const payload = { prompt, mode: intent.tier, engine: intent.engine, capability: intent.capability, lane: intent.lane };
   const job = {
     ...payload,
     pcRequired: intent.pcRequired,
