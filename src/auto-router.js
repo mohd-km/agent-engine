@@ -155,6 +155,28 @@ export function classifyCapability(text, requested = 'auto') {
   return { capability: 'general', capabilityWhy: 'no specific strength needed' };
 }
 
+const HEAVY_CODE_ACTION = /\b(?:refactor|debug|implement|fix|patch|deploy|migrat\w*|unit tests?|run tests?|benchmark|rewrite|audit|pipeline|multi[- ]file|end[- ]to[- ]end)\b/i;
+
+/** Separate lightweight text/lookup work from heavy code, browser, or Think workloads. */
+export function classifyLane(text, { tier = 'auto', capability = 'auto', pcRequired = false } = {}) {
+  const resolvedTier = tier === 'auto' ? classifyTier(text).tier : tier;
+  const resolvedCap = capability === 'auto' ? classifyCapability(text).capability : capability;
+  const task = withoutDirectives(requestText(text));
+  const browserOrPortal = pcRequired || /\b(?:browser|chrome|portal|scrape|screenshot|playwright)\b/i.test(task);
+  const heavyCode = HEAVY_CODE_ACTION.test(task) || (resolvedCap === 'code_heavy' && !LOOKUP.test(task));
+  if (resolvedTier === 'fast' && !browserOrPortal && !heavyCode) {
+    return { lane: 'light', laneWhy: 'fast text or lookup task eligible for the higher light-lane load cap' };
+  }
+  return {
+    lane: 'heavy',
+    laneWhy: resolvedTier === 'think'
+      ? 'think-tier reasoning uses the strict heavy-lane load cap'
+      : browserOrPortal
+        ? 'browser or local-PC workload uses the strict heavy-lane load cap'
+        : 'code-heavy workload uses the strict heavy-lane load cap',
+  };
+}
+
 /** Resolve tier, engine, and placement. The scheduler checks live capacity separately. */
 export function classifyIntent(text, {
   tier = 'auto', engine = 'auto', node = 'auto', nodeIds = [], context = '', ownChrome = false, pcReason = '',
@@ -173,10 +195,14 @@ export function classifyIntent(text, {
     ...attachmentExcerpts(attachments, attachmentRoot),
     ...(Array.isArray(context) ? context : [context]).slice(0, 12),
   ];
+  const tierResult = classifyTier(text, tier, excerpts);
+  const capResult = classifyCapability(text, capability);
+  const laneResult = classifyLane(text, { tier: tierResult.tier, capability: capResult.capability, pcRequired });
   return {
-    ...classifyTier(text, tier, excerpts),
+    ...tierResult,
     ...engineDirective(text, engine),
-    ...classifyCapability(text, capability),
+    ...capResult,
+    ...laneResult,
     requestedNode,
     node: requestedNode === 'auto' ? (pcRequired ? 'pc' : 'cloud') : requestedNode,
     pcRequired,

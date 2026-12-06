@@ -67,6 +67,29 @@ Call `planBatch(tasks, { repository, worktreeRoot, activeScopes })` to validate 
 
 Integrations can call `resolveIntent` with a known `contextId` or pass a read-only `lookupRelatedContext` adapter for Memory Hub's Universal Task Thread. The adapter receives the continuation text and source channel. It returns one clear match as `{ id, taskId, channel }` or returns nothing. The engine includes the matched IDs in `relatedContext`. The link leaves the prompt and route untouched. Private source and target channels are skipped, and an unavailable lookup leaves the task usable.
 
+## Tier-0 deterministic answers and local open-weight offload
+
+Routine operational lookups do not need a coding CLI or paid API tokens. `agent-mesh fast "<query>"` checks deterministic Tier-0 handlers first (`health.json`, `queue/queue.json`, `trail.jsonl`, `todos.json`, or custom library `sources`/`handlers`) and returns in under a millisecond with zero tokens. Mutating or diagnostic requests bypass Tier-0 automatically.
+
+For self-contained text tasks such as classification, summarization, extraction, or reformatting, pass `--local-model` (or call `localModelOffload` in the library) to offload to a local OpenAI-compatible open-weight model server (`LOCAL_MODEL_URL`, `LOCAL_MODEL_FAST`, `LOCAL_MODEL_THINK`). High-stakes writing and multi-step code work stay on your frontier coding CLIs.
+
+```bash
+node src/cli.js fast "Check sync health"
+node src/cli.js fast --local-model "Summarize this changelog into 3 bullets"
+```
+
+## Light-lane vs heavy-lane load separation
+
+`classifyIntent` and `classifyLane` tag each job as `light` (fast lookups and self-contained text) or `heavy` (Think reasoning, `code_heavy` tasks, and browser/PC jobs). Workers report `loadAvg1m` on `/health` and can configure separate `HEAVY_LOAD_CAP` and `LIGHT_LOAD_CAP` thresholds (or per-node `heavyLoadCap` / `lightLoadCap` values). During load spikes above the heavy cap, heavy jobs overflow to another healthy node or wait safely while light-lane tasks continue running without starving behind heavy builds.
+
+## 7-day execution-trail loop auditor
+
+`agent-mesh audit` scans the trailing 7 days of JSONL execution-trail logs with zero LLM tokens. It counts queue load-holds, ranks agent runs by project, and groups repeated outcome signatures. Any agent loop that repeats 3 or more times in 7 days is flagged for promotion to a zero-token Tier-0 script or a Tier-1 local open-weight model.
+
+```bash
+node src/cli.js audit --days 7 --trail data/trail.jsonl --markdown
+```
+
 ## Optional cloud worker
 
 On a machine with Node.js and a coding tool, configure a strong `WORKER_TOKEN` and set `WORKSPACE` to the directory where jobs should run. You can set `WORKER_CONCURRENCY` and `WORKER_PORT` to change the defaults.

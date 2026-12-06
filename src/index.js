@@ -9,7 +9,9 @@ import { planBatch } from './batch-planner.js';
 import { classifyTier } from './auto-router.js';
 
 export { planBatch };
-export { classifyCapability, classifyIntent, classifyTier, engineDirective, nodeDirective, resolveIntent } from './auto-router.js';
+export { classifyCapability, classifyIntent, classifyLane, classifyTier, engineDirective, nodeDirective, resolveIntent } from './auto-router.js';
+export { answerFast, localModelOffload, resolveTier0, shouldOffloadToLocal } from './fast-answer.js';
+export { auditExecutionTrail, formatTrailAudit } from './trail-auditor.js';
 
 export function route(task, mode = 'auto') {
   if (!['auto', 'fast', 'think'].includes(mode)) throw new Error('Invalid routing mode');
@@ -127,8 +129,11 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
 
 const isPc = node => ['local', 'pc'].includes(node.kind);
 
-export async function schedule(nodes, job, mode = 'auto', { queue } = {}) {
+export async function schedule(nodes, job, mode = 'auto', { queue, heavyLoadCap, lightLoadCap } = {}) {
   mode = mode.toLowerCase();
+  const jobLane = job.lane === 'light' || job.lane === 'heavy'
+    ? job.lane
+    : (job.mode === 'fast' && !job.pcRequired && job.capability !== 'code_heavy' ? 'light' : 'heavy');
   const matchesMode = node => {
     if (mode === 'auto') return true;
     if (mode === 'pc') return isPc(node);
@@ -154,7 +159,11 @@ export async function schedule(nodes, job, mode = 'auto', { queue } = {}) {
     if (isPc(node)) pcOnline = true;
     const capacity = Math.min(node.concurrency, health.maxConcurrency ?? node.concurrency);
     if (![health.freeBytes, health.running, capacity].every(Number.isFinite) || capacity < 1) continue;
-    if (health.freeBytes < (job.ramBytes || 0) || health.running >= capacity) {
+    const nodeLoadCap = jobLane === 'light'
+      ? (health.lightLoadCap ?? node.lightLoadCap ?? lightLoadCap)
+      : (health.heavyLoadCap ?? node.heavyLoadCap ?? heavyLoadCap);
+    const loadExceeded = Number.isFinite(health.loadAvg1m) && Number.isFinite(nodeLoadCap) && health.loadAvg1m > nodeLoadCap;
+    if (health.freeBytes < (job.ramBytes || 0) || health.running >= capacity || loadExceeded) {
       if (node.kind === 'cloud') cloudCapped = true;
       continue;
     }
@@ -235,11 +244,20 @@ export class Queue {
   async finish(id, token, result) { return this.change(j=>{const x=j.find(x=>x.id===id); if(!x || x.status!=='running' || x.token!==token || x.leaseUntil<=Date.now()) throw new Error('Lease lost'); Object.assign(x,{status:'done',result}); delete x.token; return x;}); }
   async reap(now=Date.now()) { return this.change(j=>{const reaped=[]; for(const x of j) if(x.status==='running' && x.leaseUntil<=now) { x.handover={previousNode:x.node,attempt:x.attempt,payload:x.payload,reason:'lease expired'}; x.status='pending'; delete x.token; reaped.push(x.id); } return reaped;}); }
 }
-export function localNode({ id = 'local', tags = [], concurrency = 1 } = {}) {
+export function localNode({ id = 'local', tags = [], concurrency = 1, heavyLoadCap, lightLoadCap } = {}) {
   let running = 0;
   return {
     id, kind: 'local', tags, concurrency,
-    health: async () => ({ healthy: true, freeBytes: os.freemem(), running }),
+    ...(Number.isFinite(heavyLoadCap) && { heavyLoadCap }),
+    ...(Number.isFinite(lightLoadCap) && { lightLoadCap }),
+    health: async () => ({
+      healthy: true,
+      freeBytes: os.freemem(),
+      running,
+      loadAvg1m: os.loadavg()[0] || 0,
+      ...(Number.isFinite(heavyLoadCap) && { heavyLoadCap }),
+      ...(Number.isFinite(lightLoadCap) && { lightLoadCap }),
+    }),
     async dispatch(job) {
       if (running >= concurrency) {
         throw Object.assign(new Error('Node is at capacity'), { code: 'CAPACITY_REJECTED' });

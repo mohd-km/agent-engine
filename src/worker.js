@@ -19,7 +19,22 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
     try {
       if (req.method === 'GET' && req.url === '/health') {
         const clis = await detectClis();
-        return send(res,200,{ healthy:true, freeBytes:os.freemem(), totalBytes:os.totalmem(), freeMb:Math.floor(os.freemem()/1048576), totalMb:Math.floor(os.totalmem()/1048576), running:active, active, maxConcurrency, capabilities:{ clis:clis.map(c=>c.name), providers:configuredProviders().map(p=>p.id) } });
+        const heavyLoadCap = Number(process.env.HEAVY_LOAD_CAP);
+        const lightLoadCap = Number(process.env.LIGHT_LOAD_CAP);
+        return send(res,200,{
+          healthy:true,
+          freeBytes:os.freemem(),
+          totalBytes:os.totalmem(),
+          freeMb:Math.floor(os.freemem()/1048576),
+          totalMb:Math.floor(os.totalmem()/1048576),
+          loadAvg1m:os.loadavg()[0] || 0,
+          ...(Number.isFinite(heavyLoadCap) && heavyLoadCap > 0 && { heavyLoadCap }),
+          ...(Number.isFinite(lightLoadCap) && lightLoadCap > 0 && { lightLoadCap }),
+          running:active,
+          active,
+          maxConcurrency,
+          capabilities:{ clis:clis.map(c=>c.name), providers:configuredProviders().map(p=>p.id) },
+        });
       }
       if (req.method !== 'POST' || req.url !== '/run') return send(res,404,{error:'Not found'});
       if (!authorized(req.headers.authorization)) return send(res,401,{error:'Unauthorized'});
