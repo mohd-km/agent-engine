@@ -101,6 +101,36 @@ export async function resolveTier0(query, { dataDir, sources = {}, handlers = []
     }
   }
 
+  // 5. Read-only calendar / schedule lookup
+  if (/\b(?:calendar|schedule|meetings?|agenda)\b/.test(q) && /\b(?:today|list|show|what|check|upcoming)\b/.test(q) && !MUTATING_VERB.test(q)) {
+    const data = typeof sources.calendar === 'function'
+      ? await sources.calendar()
+      : (sources.calendar ?? (dataDir ? await readJsonSafe(path.join(dataDir, 'calendar.json')) : null));
+    if (data) {
+      const answer = typeof data === 'string'
+        ? data
+        : Array.isArray(data)
+          ? (data.length ? data.map(ev => `${ev.time || ev.start || ''} ${ev.title || ev.summary || JSON.stringify(ev)}`.trim()).join('\n') : 'No events scheduled.')
+          : JSON.stringify(data);
+      return { tier: 0, tokensUsed: 0, source: 'calendar', answer };
+    }
+  }
+
+  // 6. Read-only package / delivery watch lookup
+  if (/\b(?:deliveries|delivery|packages?|shipments?|orders?)\b/.test(q) && /\b(?:list|show|what|status|track|check|watch)\b/.test(q) && !MUTATING_VERB.test(q)) {
+    const data = typeof sources.deliveries === 'function'
+      ? await sources.deliveries()
+      : (sources.deliveries ?? (dataDir ? await readJsonSafe(path.join(dataDir, 'deliveries.json')) : null));
+    if (data) {
+      const answer = typeof data === 'string'
+        ? data
+        : Array.isArray(data)
+          ? (data.length ? data.map(item => `${item.item || item.id || 'Package'}: ${item.status || 'in transit'}`).join('\n') : 'No active deliveries.')
+          : JSON.stringify(data);
+      return { tier: 0, tokensUsed: 0, source: 'deliveries', answer };
+    }
+  }
+
   return null;
 }
 

@@ -12,6 +12,10 @@ export { planBatch };
 export { classifyCapability, classifyIntent, classifyLane, classifyTier, engineDirective, nodeDirective, resolveIntent } from './auto-router.js';
 export { answerFast, localModelOffload, resolveTier0, shouldOffloadToLocal } from './fast-answer.js';
 export { auditExecutionTrail, formatTrailAudit } from './trail-auditor.js';
+export { DESTRUCTIVE_SHELL_PATTERNS, checkPreTool, extractPreToolTargets, loadScarVetoes } from './steward-hook.js';
+export { PROVENANCE_TAGS, checkProvenance, checkReplyClaims, parseProvenance, tagProvenance, verifyFiles } from './result-gate.js';
+export { DEFAULT_PRIORITY_LIMITS, TIER_LABELS, canAdmitPriorityJob, scorePriority, sortQueueByPriority } from './priority.js';
+export { dedupePromptBlocks } from './routing-context.js';
 
 export function route(task, mode = 'auto') {
   if (!['auto', 'fast', 'think'].includes(mode)) throw new Error('Invalid routing mode');

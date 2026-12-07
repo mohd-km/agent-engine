@@ -69,13 +69,26 @@ Integrations can call `resolveIntent` with a known `contextId` or pass a read-on
 
 ## Tier-0 deterministic answers and local open-weight offload
 
-Routine operational lookups do not need a coding CLI or paid API tokens. `agent-mesh fast "<query>"` checks deterministic Tier-0 handlers first (`health.json`, `queue/queue.json`, `trail.jsonl`, `todos.json`, or custom library `sources`/`handlers`) and returns in under a millisecond with zero tokens. Mutating or diagnostic requests bypass Tier-0 automatically.
+Routine operational lookups do not need a coding CLI or paid API tokens. `agent-mesh fast "<query>"` checks deterministic Tier-0 handlers first (`health.json`, `queue/queue.json`, `trail.jsonl`, `todos.json`, `calendar.json`, `deliveries.json`, or custom library `sources`/`handlers`) and returns in under a millisecond with zero tokens. Mutating or diagnostic requests bypass Tier-0 automatically.
 
 For self-contained text tasks such as classification, summarization, extraction, or reformatting, pass `--local-model` (or call `localModelOffload` in the library) to offload to a local OpenAI-compatible open-weight model server (`LOCAL_MODEL_URL`, `LOCAL_MODEL_FAST`, `LOCAL_MODEL_THINK`). High-stakes writing and multi-step code work stay on your frontier coding CLIs.
 
 ```bash
 node src/cli.js fast "Check sync health"
 node src/cli.js fast --local-model "Summarize this changelog into 3 bullets"
+```
+
+## Steward safety hooks, output result gate, and 5-signal priority
+
+Three deterministic guards keep unattended runs safe and responsive without extra LLM calls:
+
+- **Pre-tool steward hook (`agent-mesh steward` / `checkPreTool`):** fail-closed PreToolUse gate supporting Claude Code, Antigravity, and generic CLI payloads. Blocks destructive shell commands (`rm -rf /`, `git push --force`, `git push origin main`, `.env` reads, blanket `pkill -f node`) and compiles dynamic `veto_regex` rules from a local `scars.jsonl` ledger (`loadScarVetoes`).
+- **Output readback and provenance gate (`agent-mesh gate` / `checkReplyClaims`):** verifies that claimed local file paths exist, are non-empty, and pass `node --check`, and enforces `[W]` (witnessed), `[O]` (owner-ruled), and `[A]` (assumed) provenance tags so `[A]` cannot be used on completion or verification claims.
+- **5-signal queue prioritisation (`scorePriority`, `sortQueueByPriority`, `canAdmitPriorityJob`) and prompt deduplication (`dedupePromptBlocks`):** fast express lane for Tier-0/local/read-only work, 4-tier base priority (`P0` urgent through `P3` background), urgency/defer cues, critical-path unblocking, anti-starvation aging (+1 tier per 30 minutes queued, capped at `P1`), reserved interactive slots, and marker-based prompt deduplication across multi-hop runners.
+
+```bash
+node src/cli.js steward "git push origin main --force"
+node src/cli.js gate "[W] Updated src/cli.js and verified tests"
 ```
 
 ## Light-lane vs heavy-lane load separation

@@ -3,6 +3,8 @@ import { parseArgs } from 'node:util';
 import {
   answerFast,
   auditExecutionTrail,
+  checkPreTool,
+  checkReplyClaims,
   formatTrailAudit,
   resolveIntent,
   loadEnv,
@@ -12,7 +14,7 @@ import {
 } from './index.js';
 import { executeJob } from './worker.js';
 
-const usage = 'Usage: agent-mesh run|plan|fast|audit [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] "task"';
+const usage = 'Usage: agent-mesh run|plan|fast|audit|steward|gate [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] [--scars PATH] [--strict-provenance] "task"';
 
 async function main() {
   const { values, positionals: [action, ...words] } = parseArgs({
@@ -28,11 +30,37 @@ async function main() {
       days: { type: 'string', default: '7' },
       trail: { type: 'string', multiple: true },
       markdown: { type: 'boolean', default: false },
+      scars: { type: 'string' },
+      'strict-provenance': { type: 'boolean', default: false },
     },
     allowPositionals: true,
   });
 
   await loadEnv();
+
+  if (action === 'steward') {
+    const commandText = words.join(' ').trim();
+    if (!commandText) throw new Error(usage);
+    let payload;
+    try {
+      payload = commandText.startsWith('{') ? JSON.parse(commandText) : { command: commandText };
+    } catch {
+      payload = null;
+    }
+    const decision = checkPreTool(payload, { dataDir: values['data-dir'], scarsPath: values.scars });
+    console.log(JSON.stringify(decision, null, 2));
+    if (decision.decision === 'deny') process.exitCode = 3;
+    return;
+  }
+
+  if (action === 'gate') {
+    const replyText = words.join(' ').trim();
+    if (!replyText) throw new Error(usage);
+    const report = checkReplyClaims(replyText, { strictProvenance: values['strict-provenance'] });
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exitCode = 3;
+    return;
+  }
 
   if (action === 'audit') {
     const days = Number(values.days);
