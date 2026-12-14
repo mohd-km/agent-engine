@@ -161,9 +161,9 @@ test('Light-lane vs heavy-lane load separation lets light tasks run during heavy
 test('7-day execution-trail loop auditor groups repeated agent loops and counts load-holds', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'trail-audit-'));
   try {
-    const now = Date.parse('2026-12-06T12:00:00Z');
-    const recent = '2026-12-05T10:00:00Z';
-    const stale = '2026-11-20T10:00:00Z';
+    const now = Date.now();
+    const recent = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    const stale = new Date(now - 16 * 24 * 60 * 60 * 1000).toISOString();
     const trailFile = path.join(dir, 'trail.jsonl');
     const rows = [
       { timestamp: recent, actor: 'codex', project: 'billing', outcome: 'Exported monthly invoice totals for client' },
