@@ -153,3 +153,30 @@ Agent Engine grew out of the [Digital Brain project](https://brain.mohammed-km.i
 | **Call Agent (Voice Agent Bridge)** | Three-lane PSTN phone assistant with owner, guest, and outbound lanes plus unified call + WhatsApp contact memory | [call.mohammed-km.in](https://call.mohammed-km.in) | [mohd-km/voice-agent-bridge](https://github.com/mohd-km/voice-agent-bridge) |
 | **Live Voice Assistant** | Direct browser-to-ElevenLabs WebRTC orb with standing token pool prefetch, hardware AEC barge-in, and warm workers | [talk.mohammed-km.in](https://talk.mohammed-km.in) | [mohd-km/live-voice-assistant](https://github.com/mohd-km/live-voice-assistant) |
 MIT license.
+## Account routing and warm workers
+
+Set `AGENT_RUNTIME_MODULE=./runtime.mjs` for `agent-mesh run` or `npm run worker` to load a trusted local module. The module can export account overrides, adapters for extra accounts, an asynchronous quota reader and read-only sources. Account states are **Active**, **Reserve** and **Off**. A Locked account is treated as Off even for explicit requests. Legacy `lastResort` accounts map to Reserve. Active accounts precede Reserve accounts. Within each state, quota of at least 15% precedes unknown or stale quota, then low quota. An exhausted account with a future reset is skipped. Equal balances prefer the soonest reset. Timestamps use Unix milliseconds and the quota reader receives the account ID and model family on each dispatch.
+
+```js
+// runtime.mjs — local example that runs without credentials
+export default {
+  accountPolicy: { 'cli:gemini': { state: 'Off' } },
+  fastAccounts: [{
+    id: 'local-example',
+    family: 'text',
+    state: 'Active',
+    run: async prompt => prompt,
+    openWorker: async () => ({ run: async prompt => prompt })
+  }],
+  readSources: { health: { status: 'ok' } }
+};
+```
+
+For a real account supply `quota(accountId, family)` returning `{ remainingPercent, observedAt, resetAt }` from your provider adapter. A missing, expired or older-than-five-minute snapshot is treated as unknown. Give each warm adapter a unique `id`. Its optional `openWorker()` returns an object with `run(prompt, tier, options)` and optional `close()`. The HTTP worker shares the pool across requests and serializes turns within each warm worker. Cold execution is used if startup fails or a worker reports `WORKER_UNAVAILABLE_BEFORE_DISPATCH`. Short standalone reads such as `show my tasks` and `sync health` use local sources before any provider or quota lookup.
+
+## Connecting with sibling tools
+
+- [Memory Hub](https://github.com/mohd-km/memory-hub) can use this engine as an HTTP worker. Start `npm run worker` with `WORKER_TOKEN`, then configure the hub's `NODES_CONFIG` with a node URL and matching `tokenEnv`. The hub reads `GET /health` and sends `POST /run` with `{ "prompt": "...", "mode": "fast" }`.
+- [Agent Intent Router](https://github.com/mohd-km/agent-intent-router) produces the work packet. Run `agent-intent-router --pack --function build --project sample "Review the tests"`. Pass its `objective` as `prompt` and `tier` as `mode` to the worker. Include only authorized packet fields in the prompt.
+- [Discord Agent](https://github.com/mohd-km/discord-agent) can run `agent-mesh` through a local executable wrapper. Set `AGENT_RUNNER=cli` and `AGENT_CLI_ENGINE=agent-mesh-discord`. Put `exec agent-mesh run -- "$1"` in an executable shell script named `agent-mesh-discord` on your PATH.
+- [Input Engine](https://github.com/mohd-km/input-engine) exposes a `createHttpAdapter({ endpoint })` hook. At the endpoint in your trusted host adapter, map `request.text` to the worker's `prompt`, forward approved `request.context` in the prompt with `hasContext: true`, then emit a `delta` event containing the worker's `result` followed by a `done` event. Keep the bearer token on the server.

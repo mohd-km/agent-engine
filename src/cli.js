@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { runtimeOptions, isDeterministicRead } from './runtime-options.js';
+import { WarmWorkerPool } from './warm-workers.js';
 import { parseArgs } from 'node:util';
 import {
   answerFast,
@@ -85,6 +87,16 @@ async function main() {
   if (!['run', 'plan'].includes(action) || !prompt.trim()) throw new Error(usage);
   if (!['auto', 'fast', 'think'].includes(values.mode)) throw new Error('Invalid routing mode');
 
+  const runtime = action === 'run' ? await runtimeOptions() : {};
+  if (action === 'run' && values.mode !== 'think' && values.engine === 'auto' &&
+      values.node === 'auto' && !values.context?.length && !values.attachment?.length && isDeterministicRead(prompt)) {
+    const read = await answerFast(prompt, { dataDir: values['data-dir'], sources: runtime.readSources });
+    if (read.tier === 0) {
+      console.log(read.answer);
+      return;
+    }
+  }
+
   const configured = await loadNodes(process.env.NODES_CONFIG || 'nodes.json');
   const nodes = configured.length ? configured : [localNode()];
   const intent = await resolveIntent(prompt, {
@@ -105,16 +117,20 @@ async function main() {
   const ramMb = Number(process.env.MIN_FREE_RAM_MB || 512);
   if (!Number.isFinite(ramMb) || ramMb < 0) throw new Error('Invalid MIN_FREE_RAM_MB');
 
-  const payload = { prompt, mode: intent.tier, engine: intent.engine, capability: intent.capability, lane: intent.lane };
+  const payload = { prompt, mode: intent.tier, engine: intent.engine, capability: intent.capability, lane: intent.lane,
+    hasContext: Boolean(values.context?.length || values.attachment?.length) };
+  const pool = new WarmWorkerPool();
   const job = {
     ...payload,
     pcRequired: intent.pcRequired,
     ramBytes: ramMb * 1024 * 1024,
-    run: () => executeJob(payload, process.env.WORKSPACE || process.cwd()),
+    run: () => executeJob(payload, process.env.WORKSPACE || process.cwd(), { ...runtime, pool }),
   };
 
-  const result = await schedule(nodes, job, intent.requestedNode);
-  console.log(result?.status === 'queued' ? JSON.stringify(result) : result);
+  try {
+    const result = await schedule(nodes, job, intent.requestedNode);
+    console.log(result?.status === 'queued' ? JSON.stringify(result) : result);
+  } finally { await pool.close(); }
 }
 
 try {
