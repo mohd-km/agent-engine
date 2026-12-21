@@ -1,3 +1,6 @@
+import { accountState, rankAccounts } from './account-policy.js';
+export { accountState, rankAccounts };
+export { WarmWorkerPool } from './warm-workers.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -83,28 +86,29 @@ export class Ledger {
 /** Drop opt-in accounts unless named and move reserve accounts to the end. */
 export function orderProviders(providers, { engine = 'auto' } = {}) {
   const named = engine && engine !== 'auto' ? String(engine).toLowerCase() : '';
-  const usable = providers.filter(provider => !provider.optInOnly ||
-    (named && [provider.engine, provider.id].some(value => String(value ?? '').toLowerCase() === named)));
-  return [...usable.filter(provider => !provider.lastResort), ...usable.filter(provider => provider.lastResort)];
+  const usable = providers.filter(provider => accountState(provider) !== 'off' && (!provider.optInOnly ||
+    (named && [provider.engine, provider.id].some(value => String(value ?? '').toLowerCase() === named))));
+  return [...usable.filter(provider => accountState(provider) === 'active'), ...usable.filter(provider => accountState(provider) === 'reserve')];
 }
 
 /** Move the first available account with the capability to the front. The remaining order is unchanged. */
 export async function preferCapability(providers, capability, { tier, recipe, available = async () => true } = {}) {
   if (!capability || capability === 'general') return providers;
   for (const provider of providers) {
-    if (provider.lastResort || (provider.requiresRecipe && !recipe) || !provider.capabilities?.includes(capability)) continue;
+    if (accountState(provider) !== 'active' || (provider.requiresRecipe && !recipe) || !provider.capabilities?.includes(capability)) continue;
     if (tier && provider.tiers && !provider.tiers.includes(tier)) continue;
     if (await available(provider.id)) return [provider, ...providers.filter(other => other !== provider)];
   }
   return providers;
 }
 
-export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto' } = {}) {
+export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto', quota, family, pool } = {}) {
   const tier = route(task, mode);
   const errors = [];
   const tried = new Set();
   let ordered = orderProviders(providers, { engine });
   if (engine === 'auto' || !engine) ordered = await preferCapability(ordered, capability, { tier, recipe, available: id => ledger.available(id) });
+  if (quota) ordered = await rankAccounts(ordered, { family, tier, quota });
   for (const provider of ordered) {
     if (tried.has(provider.id) || (provider.tiers && !provider.tiers.includes(tier))) continue;
     tried.add(provider.id);
@@ -114,12 +118,15 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
     }
     try {
       if (provider.requiresRecipe && !recipe) throw new Error('Missing recipe');
-      const result = await provider.run(task, tier, { recipe });
+      const result = pool
+        ? await pool.run(provider.id, provider.openWorker?.bind(provider), provider.run.bind(provider), task, tier, { recipe })
+        : await provider.run(task, tier, { recipe });
       if (tier === 'fast' && (result == null || typeof result === 'string' && !result.trim())) {
         throw new Error('Empty reply');
       }
       return { provider: provider.id, result };
     } catch (error) {
+      if (error.code === 'WORKER_DISPATCH_UNCERTAIN') throw error;
       errors.push(new Error(provider.id + ': ' + error.message, { cause: error }));
       if ([429, 503, 529].includes(error.status) || error.code === 'RATE_LIMITED') {
         await ledger.cooldown(provider.id, error.retryAfterMs ?? 60_000);
@@ -277,7 +284,7 @@ export function localNode({ id = 'local', tags = [], concurrency = 1, heavyLoadC
 }
 export async function loadEnv(file='.env') { let text; try{text=await fs.readFile(file,'utf8');}catch(e){if(e.code==='ENOENT')return;throw e;} for(const line of text.split(/\r?\n/)){const m=line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);if(m && process.env[m[1]]===undefined) process.env[m[1]]=m[2].startsWith('"') ? JSON.parse(m[2]) : m[2].replace(/^(')(.*)\1$/,'$2');} }
 export function apiProvider({id, accountId = id, key, fastModel, thinkModel, baseUrl}) {
-  return {id: accountId, tiers: [fastModel && 'fast', thinkModel && 'think'].filter(Boolean),async run(prompt,tier){const model=tier==='think'?thinkModel:fastModel; let url,headers={'content-type':'application/json'},body;
+  return {id: accountId, families: {fast: fastModel, think: thinkModel}, tiers: [fastModel && 'fast', thinkModel && 'think'].filter(Boolean),async run(prompt,tier){const model=tier==='think'?thinkModel:fastModel; let url,headers={'content-type':'application/json'},body;
     if(id==='openai'){url=baseUrl||'https://api.openai.com/v1/responses';headers.authorization=`Bearer ${key}`;body={model,input:prompt};}
     else if(id==='anthropic'){url=baseUrl||'https://api.anthropic.com/v1/messages';headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';body={model,max_tokens:2048,messages:[{role:'user',content:prompt}]};}
     else if(id==='gemini'){url=`${baseUrl||'https://generativelanguage.googleapis.com/v1beta'}/models/${encodeURIComponent(model)}:generateContent`;headers['x-goog-api-key']=key;body={contents:[{parts:[{text:prompt}]}]};}
