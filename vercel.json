@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "buildCommand": "node scripts/guard-deploy-origin.mjs && npm test",
+  "outputDirectory": "showcase"
+}
