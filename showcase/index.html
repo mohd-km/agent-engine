@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>Multi-Node Agent Engine | Mohammed KM</title>
+    <meta
+      name="description"
+      content="Multi-Node Agent Engine: 3-layer NODES/AGENTS/INFERENCE routing, autonomous provider onboarding, OpenCode Inner Token Bank (13 providers / 27 models), and live quota headroom for the Level 1-4 Adaptive Swarm Ladder."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://engine.mohammed-km.in/" />
+    <meta property="og:title" content="Multi-Node Agent Engine | Mohammed KM" />
+    <meta property="og:description" content="Multi-Node Agent Engine: 3-layer NODES/AGENTS/INFERENCE routing, autonomous provider onboarding, OpenCode Inner Token Bank (13 providers / 27 models), and live quota headroom for the Level 1-4 Adaptive Swarm Ladder." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Multi-Node Agent Engine | Mohammed KM" />
+    <meta name="twitter:description" content="Multi-Node Agent Engine: 3-layer NODES/AGENTS/INFERENCE routing, autonomous provider onboarding, OpenCode Inner Token Bank (13 providers / 27 models), and live quota headroom for the Level 1-4 Adaptive Swarm Ladder." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caudex:wght@400;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/mkm-topbar.css?v=wrap20261205" />
+    <link rel="stylesheet" href="/mkm-typography.css" />
+    <link rel="stylesheet" href="/styles.css?v=20261222" />
+  </head>
+  <body>
+    <header class="mkm-topbar">
+      <div class="mkm-topbar-inner">
+        <div class="mkm-brand">
+          <span class="mkm-brand-mark" aria-hidden="true">
+            <img src="/icon.svg" alt="" width="24" height="24" />
+          </span>
+          <span class="mkm-brand-name">Multi-Node Agent Engine</span>
+        </div>
+      <a class="mkm-topbar-projects" href="https://www.mohammed-km.in/projects" aria-label="View all projects"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="1"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="9.5" width="4.5" height="4.5" rx="1"/></svg><span>Projects</span></a>
+      </div>
+      <nav class="mkm-secnav" aria-label="Page sections">
+        <div class="mkm-secnav-inner">
+          <div class="mkm-secnav-track">
+            <span class="mkm-secnav-slider" aria-hidden="true"></span>
+            <a class="mkm-secnav-link is-active" href="#overview" aria-current="location">Overview</a>
+            <a class="mkm-secnav-link" href="#prototype">Interactive Prototype</a>
+            <a class="mkm-secnav-link" href="#how-it-works">How It Works</a>
+            <a class="mkm-secnav-link" href="#surfaces">Connected Tools</a>
+            <a class="mkm-secnav-link" href="#open-source">Open-Source Repository</a>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main id="top">
+      <!-- 1. CLEAN EDITORIAL HERO -->
+      <section id="overview" class="hero">
+        <div class="container">
+          <div class="eyebrow">OPEN-SOURCE ENGINE &middot; 3-LAYER NODES / AGENTS / INFERENCE + ADAPTIVE SWARM FEED</div>
+          <h1 class="hero-title">Multi-Node Agent Engine</h1>
+          <p class="hero-thesis">
+            Heavy agent builds used to stall my laptop while routine lookups burned frontier quota. This 3-layer engine organizes permanent compute nodes (mkm-cloud and mkm-pc), subscription agents with autonomous zero-copy-paste onboarding, and a 13-provider / 27-model OpenCode Inner Token Bank while feeding live quota headroom into the Level 1-4 Adaptive Swarm Ladder.
+          </p>
+          <div class="hero-actions">
+            <a href="#prototype" class="btn btn-primary">Try the 3-layer console</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. CENTERPIECE: INTERACTIVE CONSOLE IN REALISTIC DEVICE FRAME -->
+      <section id="prototype" class="section section-bordered">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <div class="section-kicker">INTERACTIVE CONSOLE</div>
+              <h2 class="section-title">Watch a task pick its node and model</h2>
+            </div>
+            <p class="section-desc">
+              Adjust RAM sliders on each machine, trip a 429 rate limit, choose a preset task, and dispatch to see live routing and failover.
+            </p>
+          </div>
+
+          <div class="device-frame" aria-label="Multi-Node Agent Engine interactive console">
+            <!-- Desktop Window Chrome (>=768px) / Mobile Bezel Header (<768px) -->
+            <div class="device-chrome">
+              <div class="window-dots" aria-hidden="true">
+                <span class="dot dot-red"></span>
+                <span class="dot dot-amber"></span>
+                <span class="dot dot-green"></span>
+              </div>
+              <div class="mobile-notch" aria-hidden="true"></div>
+              <div class="window-address">
+                <span class="address-lock" aria-hidden="true"></span>
+                <span>engine.local / dispatch-console</span>
+              </div>
+              <div class="window-status-pill" id="console-status-pill">
+                <span class="status-dot"></span>
+                <span id="console-status-text">3 nodes ready</span>
+              </div>
+            </div>
+
+            <div class="device-screen">
+              <!-- Live Architecture SVG Flow Diagram -->
+              <div class="flow-card">
+                <div class="flow-card-head">
+                  <span class="panel-label">LIVE AUTO-ROUTING FLOW</span>
+                  <span class="flow-route-badge" id="flow-route-badge">Type a prompt or pick a scenario to trace auto-routing</span>
+                </div>
+                <div class="flow-svg-wrap">
+                  <svg id="arch-flow-svg" class="arch-flow-svg" viewBox="0 0 860 156" role="img" aria-label="Task routing flow diagram">
+                    <defs>
+                      <marker id="arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#cbd5e1" />
+                      </marker>
+                      <marker id="arrow-active" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5" />
+                      </marker>
+                      <marker id="arrow-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+                      </marker>
+                    </defs>
+
+                    <!-- Connector lines -->
+                    <line id="edge-1-2" x1="176" y1="78" x2="226" y2="78" stroke="#cbd5e1" stroke-width="2.5" marker-end="url(#arrow-idle)" />
+                    <line id="edge-2-3" x1="406" y1="78" x2="456" y2="78" stroke="#cbd5e1" stroke-width="2.5" marker-end="url(#arrow-idle)" />
+                    <line id="edge-3-4" x1="636" y1="78" x2="686" y2="78" stroke="#cbd5e1" stroke-width="2.5" marker-end="url(#arrow-idle)" />
+
+                    <!-- Stage 1: Complexity Classifier -->
+                    <g id="svg-stage-1" class="svg-stage-box">
+                      <rect x="14" y="34" width="160" height="88" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+                      <text x="28" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">1. COMPLEXITY (0 MS)</text>
+                      <text id="svg-s1-title" x="28" y="80" font-size="13.5" font-weight="600" fill="#0f172a">Think · Auto</text>
+                      <text id="svg-s1-sub" x="28" y="102" font-size="11.5" fill="#475569">0 ms rule scorer</text>
+                    </g>
+
+                    <!-- Stage 2: RAM & Node Auto-Router -->
+                    <g id="svg-stage-2" class="svg-stage-box">
+                      <rect x="230" y="34" width="174" height="88" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+                      <text x="244" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">2. HOST AUTO-ROUTER</text>
+                      <text id="svg-s2-title" x="244" y="80" font-size="13.5" font-weight="600" fill="#0f172a">Cloud Node A</text>
+                      <text id="svg-s2-sub" x="244" y="102" font-size="11.5" fill="#475569">RAM check &lt; 85%</text>
+                    </g>
+
+                    <!-- Stage 3: Capability & Failover Chain -->
+                    <g id="svg-stage-3" class="svg-stage-box">
+                      <rect x="460" y="34" width="174" height="88" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+                      <text x="474" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">3. CAPABILITY CHAIN</text>
+                      <text id="svg-s3-title" x="474" y="80" font-size="13.5" font-weight="600" fill="#0f172a">Codex / Claude</text>
+                      <text id="svg-s3-sub" x="474" y="102" font-size="11.5" fill="#475569">429 auto-failover</text>
+                    </g>
+
+                    <!-- Stage 4: Worker Output -->
+                    <g id="svg-stage-4" class="svg-stage-box">
+                      <rect x="690" y="34" width="156" height="88" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
+                      <text x="704" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">4. WORKER OUTPUT</text>
+                      <text id="svg-s4-title" x="704" y="80" font-size="13.5" font-weight="600" fill="#0f172a">Depth-1 Ready</text>
+                      <text id="svg-s4-sub" x="704" y="102" font-size="11.5" fill="#475569">Waiting to dispatch</text>
+                    </g>
+                  </svg>
+                </div>
+              </div>
+
+              <!-- 1. FRONT & CENTER: LIVE AUTO-ROUTING & COMPLEXITY CLASSIFIER -->
+              <div class="console-section classifier-panel">
+                <div class="console-section-head">
+                  <span class="panel-label">1. AUTO-ROUTING &amp; COMPLEXITY CLASSIFIER (LIVE 0 MS LOGIC)</span>
+                  <span class="result-badge is-ok" id="classify-preview-badge">Think · code_heavy · Cloud</span>
+                </div>
+                <div class="custom-prompt-row">
+                  <input
+                    type="text"
+                    id="custom-prompt-input"
+                    class="custom-prompt-input"
+                    value="Refactor the auth retry middleware and then run unit tests"
+                    placeholder="Type any task (e.g. 'Use Claude in fast mode: summarize PDF' or 'Check bank balance')"
+                    aria-label="Custom task prompt for auto-routing classifier"
+                  />
+                  <button type="button" class="btn-dispatch" id="dispatch-btn">Dispatch Task</button>
+                </div>
+
+                <div class="scenario-chips" id="scenario-chips" role="group" aria-label="Auto-routing test scenarios">
+                  <!-- Rendered by app.js -->
+                </div>
+
+                <!-- Contextual Intake & Offline PC Toggles -->
+                <div class="context-toggles-row">
+                  <label class="ctx-toggle-pill" for="attach-toggle">
+                    <input type="checkbox" id="attach-toggle" />
+                    <span>+ 4 KB CSV/Log Attachment (Contextual Escalation)</span>
+                  </label>
+                  <label class="ctx-toggle-pill" for="pc-offline-toggle">
+                    <input type="checkbox" id="pc-offline-toggle" />
+                    <span>Local PC Asleep / Offline</span>
+                  </label>
+                </div>
+
+                <!-- Live 4-Gate Auto-Routing Logic Breakdown -->
+                <div class="logic-grid" id="logic-grid" aria-live="polite">
+                  <div class="logic-card">
+                    <div class="logic-kicker">GATE 1 · DIRECTIVES &amp; QUOTE SAFETY</div>
+                    <div class="logic-value" id="logic-directives">None (Auto-routing active)</div>
+                    <div class="logic-why" id="logic-directives-why">Quoted/forwarded overrides ignored</div>
+                  </div>
+                  <div class="logic-card">
+                    <div class="logic-kicker">GATE 2 · COMPLEXITY CLASSIFIER</div>
+                    <div class="logic-value" id="logic-tier">Think (0 ms)</div>
+                    <div class="logic-why" id="logic-tier-why">Dependent steps + engineering signal</div>
+                  </div>
+                  <div class="logic-card">
+                    <div class="logic-kicker">GATE 3 · HOST &amp; LOCALITY ROUTER</div>
+                    <div class="logic-value" id="logic-host">Cloud-First (RAM &lt; 85%)</div>
+                    <div class="logic-why" id="logic-host-why">Overflows PC when RAM exceeds 85%</div>
+                  </div>
+                  <div class="logic-card">
+                    <div class="logic-kicker">GATE 4 · DYNAMIC ENGINE CHAIN</div>
+                    <div class="logic-value" id="logic-chain">Codex -> Claude -> Gemini</div>
+                    <div class="logic-why" id="logic-chain-why">Capability: code_heavy</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Layer 1: NODES (Permanent Primary Naming + Secondary Slots) -->
+              <div class="console-section">
+                <div class="console-section-head">
+                  <div class="layer-head-left">
+                    <span class="layer-tag layer-nodes">LAYER 1 · NODES</span>
+                    <span class="panel-label">PERMANENT PRIMARY NODES (mkm-cloud / mkm-pc + SECONDARY SLOTS)</span>
+                  </div>
+                  <div class="layer-head-right">
+                    <span class="ram-legend">
+                      <span class="legend-item"><i class="swatch swatch-green"></i> &lt;65% Healthy</span>
+                      <span class="legend-item"><i class="swatch swatch-amber"></i> 65-85% Busy</span>
+                      <span class="legend-item"><i class="swatch swatch-red"></i> &gt;85% Overflow</span>
+                    </span>
+                    <button type="button" class="btn-layer-add" data-onboard-kind="node">+ Add Node</button>
+                  </div>
+                </div>
+                <div class="nodes-grid" id="nodes-grid">
+                  <!-- Rendered by app.js -->
+                </div>
+              </div>
+
+              <!-- Layer 2: AGENTS (Account Lifecycle + 3-State Policy + Per-Family Quota) -->
+              <div class="console-section">
+                <div class="console-section-head">
+                  <div class="layer-head-left">
+                    <span class="layer-tag layer-agents">LAYER 2 · AGENTS</span>
+                    <span class="panel-label">ACCOUNT LIFECYCLE (ADD / RENAME / SIGN-IN / AUTO-EXPIRY) &amp; QUOTA</span>
+                  </div>
+                  <div class="layer-head-right">
+                    <span class="result-badge is-ok" id="account-pick-badge">Selected: Codex Primary</span>
+                    <button type="button" class="btn-layer-add" data-onboard-kind="agent">+ Add Agent</button>
+                  </div>
+                </div>
+                <div class="account-policy-grid" id="account-policy-grid">
+                  <!-- Rendered by app.js -->
+                </div>
+                <div class="warm-pool-strip" id="warm-pool-strip">
+                  <span><strong>Shared Warm Worker Pool:</strong> <span id="warm-pool-text">2 warm workers idle across mkm-cloud &amp; secondary slot (0s cold-start overhead)</span></span>
+                  <label class="ctx-toggle-pill" for="low-quota-toggle" style="margin:0;">
+                    <input type="checkbox" id="low-quota-toggle" />
+                    <span>Drop active pools below 20% (test Ladder downgrade)</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Layer 3: INFERENCE (OpenCode Inner Token Bank: 13 providers / 27 models) -->
+              <div class="console-section">
+                <div class="console-section-head">
+                  <div class="layer-head-left">
+                    <span class="layer-tag layer-inference">LAYER 3 · INFERENCE</span>
+                    <span class="panel-label">OPENCODE INNER TOKEN BANK (13 PROVIDERS / 27 MODELS)</span>
+                  </div>
+                  <div class="layer-head-right">
+                    <span class="result-badge is-ok" id="token-bank-pressure-badge">Pressure: Abundant</span>
+                    <button type="button" class="btn-layer-add" data-onboard-kind="inference">+ Add Inference API</button>
+                  </div>
+                </div>
+                <div class="token-bank-toolbar">
+                  <div class="tb-profile-pills" id="tb-profile-pills" role="group" aria-label="Token Bank routing profile">
+                    <button type="button" class="scenario-chip is-active" data-tb-profile="stateless_fast">Stateless Fast (Tier 1 Free)</button>
+                    <button type="button" class="scenario-chip" data-tb-profile="light_tools">Light Tools (Tool-Capable)</button>
+                    <button type="button" class="scenario-chip" data-tb-profile="heavy_code">Heavy Code (Quality Floor)</button>
+                  </div>
+                  <span class="tb-selected-note" id="tb-selected-note">Selected: groq/openai/gpt-oss-120b</span>
+                </div>
+                <div class="token-bank-grid" id="token-bank-grid">
+                  <!-- Rendered by app.js -->
+                </div>
+              </div>
+
+              <!-- Zero-Copy-Paste Autonomous Provider Onboarding Simulator -->
+              <div class="onboard-panel" id="onboard-panel" aria-live="polite">
+                <div class="console-section-head">
+                  <div class="layer-head-left">
+                    <span class="layer-tag layer-onboard">AUTONOMOUS ONBOARDING</span>
+                    <span class="panel-label" id="onboard-panel-title">ZERO-COPY-PASTE WATERFALL (+Add Node / +Add Agent / +Add Inference API)</span>
+                  </div>
+                  <div class="onboard-mode-seg" role="group" aria-label="Onboarding mode toggle">
+                    <button type="button" class="onboard-seg-btn is-active" id="onboard-mode-auto" data-onboard-mode="auto">Auto</button>
+                    <button type="button" class="onboard-seg-btn" id="onboard-mode-manual" data-onboard-mode="manual">Manual</button>
+                  </div>
+                </div>
+                <div class="onboard-controls">
+                  <select id="onboard-kind-select" class="onboard-select" aria-label="Target layer">
+                    <option value="node">+ Add Node (starts OFF, $0/hr)</option>
+                    <option value="agent">+ Add Agent (enters Pending Sign-In)</option>
+                    <option value="inference">+ Add Inference API (13-provider bank)</option>
+                  </select>
+                  <select id="onboard-provider-select" class="onboard-select" aria-label="Provider"></select>
+                  <button type="button" class="btn-dispatch onboard-run-btn" id="onboard-start-btn">Run Auto Onboarding</button>
+                  <button type="button" class="scenario-chip onboard-resume-btn" id="onboard-resume-btn" hidden>Send OTP / Tap Done (Auto-Resume)</button>
+                </div>
+                <div class="onboard-stages" id="onboard-stages">
+                  <div class="onboard-stage" data-stage="cli_check"><strong>1. CLI Check</strong><span>0-token env &amp; CLI check</span></div>
+                  <div class="onboard-stage" data-stage="pc_browser"><strong>2. PC Browser</strong><span>Silent mkm-pc session</span></div>
+                  <div class="onboard-stage" data-stage="waiting_human"><strong>3. Waiting OTP / Done</strong><span>Pause on hard gate only</span></div>
+                  <div class="onboard-stage" data-stage="verified"><strong>4. Auto-Resumed</strong><span>Verified keyRef saved</span></div>
+                </div>
+                <div class="onboard-status-line" id="onboard-status-line">
+                  Choose a layer (+Add Node, +Add Agent, or +Add Inference API), switch between Auto and Manual, and run to trace zero-copy-paste onboarding.
+                </div>
+              </div>
+
+              <!-- Live Quota Headroom Feed -> Level 1-4 Adaptive Swarm Ladder -->
+              <div class="headroom-panel" id="headroom-panel">
+                <div class="console-section-head">
+                  <div class="layer-head-left">
+                    <span class="layer-tag layer-swarm">SWARM HEADROOM FEED</span>
+                    <span class="panel-label">LIVE QUOTA HEADROOM FOR LEVEL 1-4 ADAPTIVE SWARM LADDER</span>
+                  </div>
+                  <div class="layer-head-right">
+                    <span class="result-badge is-ok" id="headroom-tier-badge">High Headroom (72%)</span>
+                    <a href="https://civilization.mohammed-km.in" class="headroom-civ-link">Open Agent Civilization &rarr;</a>
+                  </div>
+                </div>
+                <div class="ladder-grid" id="ladder-grid">
+                  <!-- Rendered by app.js -->
+                </div>
+                <div class="headroom-note" id="headroom-note">
+                  Active subscription pools at 72% max headroom (&gt;=40%): full Level 4 Deep Solver Swarm unlocked (2 rounds, adversarial verifier).
+                </div>
+              </div>
+
+              <!-- Provider Failover Bar -->
+              <div class="provider-bar">
+                <div class="provider-bar-left">
+                  <span class="panel-label">4. PROVIDER FAILOVER ORDER (CLICK ANY PILL TO TOGGLE 429)</span>
+                  <div class="provider-pills" id="provider-pills">
+                    <!-- Rendered by app.js -->
+                  </div>
+                </div>
+                <div class="provider-bar-right">
+                  <label class="toggle-wrap" for="sim-429-toggle">
+                    <input type="checkbox" id="sim-429-toggle" />
+                    <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
+                    <span class="toggle-label">Simulate 429 Limit</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Preset Task Cards -->
+              <div class="console-section" style="display:none;">
+                <div class="presets-grid" id="presets-grid" role="radiogroup" aria-label="Preset tasks"></div>
+              </div>
+
+              <!-- Live Decision Log & Worker Completion Cards -->
+              <div class="results-grid">
+                <div class="result-panel">
+                  <div class="result-panel-head">
+                    <span class="panel-label">ROUTING DECISION LOG</span>
+                    <span class="result-badge" id="decision-summary-badge">Idle</span>
+                  </div>
+                  <ol class="decision-log" id="decision-log">
+                    <li class="log-placeholder">Pick a preset task above and press Dispatch Task to trace node selection, RAM overflow, and provider failover.</li>
+                  </ol>
+                </div>
+
+                <div class="result-panel">
+                  <div class="result-panel-head">
+                    <span class="panel-label">DEPTH-1 WORKER EXECUTION</span>
+                    <span class="result-badge" id="worker-count-badge">0 workers</span>
+                  </div>
+                  <div class="workers-list" id="workers-list">
+                    <div class="log-placeholder">Worker cards appear here when a task dispatches.</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 7-Day Execution-Trail Loop Auditor (0 Tokens) -->
+              <div class="result-panel" style="margin-top:14px;">
+                <div class="result-panel-head">
+                  <span class="panel-label">7-DAY EXECUTION-TRAIL LOOP AUDITOR (0 TOKENS)</span>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="result-badge is-ok" id="trail-audit-badge">Ready (0 tokens)</span>
+                    <button type="button" class="scenario-chip" id="run-trail-audit-btn">Run 7-Day Loop Audit</button>
+                  </div>
+                </div>
+                <div id="trail-audit-output" class="workers-list" style="margin-top:8px;">
+                  <div class="log-placeholder">Click Run 7-Day Loop Audit to scan sample JSONL trail logs for repeated agent loops and queue load-holds.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. ILLUSTRATIVE HOW IT WORKS SECTION -->
+      <section id="how-it-works" class="section section-bordered">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <div class="section-kicker">HOW AUTO-ROUTING WORKS</div>
+              <h2 class="section-title">Four deterministic gates before any token is spent</h2>
+            </div>
+            <p class="section-desc">
+              Nothing is hard-wired to one model or machine. Every prompt is scored locally in 0 ms through four transparent gates before a CLI opens.
+            </p>
+          </div>
+
+          <div class="steps-grid steps-grid-4">
+            <article class="step-card step-indigo">
+              <div class="step-badge">01 &middot; 3-LAYER ENGINE (NODES / AGENTS / INFERENCE)</div>
+              <h3>Permanent primary nodes, lifecycle, and Inner Token Bank</h3>
+              <p>Built-in primary nodes stay permanently named mkm-cloud and mkm-pc while secondary slots start OFF ($0/hr). Agents track add, rename, sign-in, and auto-expiry, while Inference routes across 13 OpenCode providers and 27 models.</p>
+            </article>
+            <article class="step-card step-amber">
+              <div class="step-badge">02 &middot; ZERO-COPY-PASTE ONBOARDING</div>
+              <h3>CLI check to PC browser to Waiting OTP auto-resume</h3>
+              <p>Every +Add Node, +Add Agent, and +Add Inference API dialog ships an Auto | Manual toggle. Auto runs deterministic 0-token CLI checks first, escalates to silent mkm-pc browser automation, and pauses only on real OTP or KYC gates with automatic resume.</p>
+            </article>
+            <article class="step-card step-emerald">
+              <div class="step-badge">03 &middot; HOST, RAM &amp; 429 AUTO-ROUTER</div>
+              <h3>Pin browser jobs locally, overflow cloud by RAM</h3>
+              <p>Tasks needing signed-in Chrome or local files stay pinned to mkm-pc and never leak to the cloud. Portable tasks pick the healthiest cloud node under 85% RAM, honor quote-safe directives, and fail over in milliseconds on 429 limits.</p>
+            </article>
+            <article class="step-card step-violet">
+              <div class="step-badge">04 &middot; ADAPTIVE SWARM HEADROOM FEED</div>
+              <h3>Live quota headroom drives Level 1-4 swarms</h3>
+              <p>The engine feeds real-time subscription headroom into <a href="https://civilization.mohammed-km.in" style="color:#4f46e5;font-weight:600;">Agent Civilization</a>. Headroom at or above 40% unlocks full 2-round Level 4 Deep Solver Swarms; 20-39% compresses rounds; below 20% auto-downgrades to Level 1 Fast.</p>
+            </article>
+          </div>
+
+          <div class="story-card">
+            <p><span class="story-beat">The problem</span>Static routing either burns expensive reasoning tokens on 5-second lookups, freezes your laptop during heavy builds, or forces tedious manual API key copy-paste whenever you add a new compute node or provider.</p>
+            <p><span class="story-beat">How it works</span>The 3-layer engine separates NODES, AGENTS, and INFERENCE, onboards new providers through an Auto CLI-to-PC-browser waterfall with Waiting OTP auto-resume, backs up subscriptions with a 13-provider / 27-model Inner Token Bank, and feeds live quota headroom to the Level 1-4 Adaptive Swarm Ladder.</p>
+            <p class="story-try"><span class="story-beat">Try this first</span>Click <strong>+ Add Node</strong> or <strong>+ Add Inference API</strong> to step through Auto onboarding and Waiting OTP auto-resume, switch the <strong>OpenCode Inner Token Bank</strong> profiles, or toggle <strong>Drop active pools below 20%</strong> to watch the Level 1-4 Adaptive Swarm Ladder auto-downgrade.</p>
+          </div>
+
+          <div class="safeguards-block">
+            <div class="section-kicker" style="margin-bottom:8px;">UNDER THE HOOD &middot; 9 PRODUCTION SAFEGUARDS</div>
+            <div class="safeguards-grid">
+              <article class="safeguard-card">
+                <h4>1. Attachment-Aware Contextual Intake</h4>
+                <p>Inspects attached filenames and a bounded 4 KB local preview of text, CSV, or JSON files to detect hidden complexity while blocking quoted text from hijacking overrides.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>2. Shared Quota Holds vs. Machine Sign-Ins</h4>
+                <p>429 rate-limit cooldowns sync across all nodes so workers never waste calls on an exhausted account, while machine-local login errors stay isolated to that host.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>3. Fast-Lane Failure Discipline</h4>
+                <p>If a Fast run fails on one account, it retries across other eligible Fast accounts. It never silently escalates to burn Think quota on an empty reply or missing recipe.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>4. Offline-Safe Bidirectional Cloud &harr; PC</h4>
+                <p>Cloud-capable work runs on cloud and overflows to PC only when cloud hits its cap and PC is online. PC-required jobs queue safely when the laptop sleeps.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>5. Write-Scope Locks &amp; Git Worktrees</h4>
+                <p>Parallel batches reject overlapping write scopes at intake and give engineering workers isolated Git worktrees so one coordinator merges cleanly without conflicts.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>6. Read-Only Universal Context Link</h4>
+                <p>Connects to <a href="https://hub.mohammed-km.in" style="color:#4f46e5;font-weight:600;">Memory Hub</a> so short follow-ups inherit the matched task's department and capability while keeping private health/email channels strictly excluded.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>7. Zero-Token Fast Answers &amp; Local Model Offload</h4>
+                <p>Routine read-only lookups (health, queue, recent trail, checklists) answer deterministically with zero tokens. Self-contained text tasks offload to a local open-weight model while high-stakes writing stays on frontier CLIs.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>8. Light-Lane vs. Heavy-Lane Load Separation</h4>
+                <p>Separates lightweight text lookups from heavy code, browser, and Think jobs using distinct server load caps so fast requests keep moving during heavy build spikes.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>9. 7-Day Execution-Trail Loop Auditor</h4>
+                <p>Scans the trailing 7 days of JSONL execution-trail logs with zero tokens, counts queue load-holds, and flags agent loops repeating 3+ times for promotion to a script or local model.</p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. CONNECTED PERSONAL OPERATING SYSTEM TOOLS -->
+      <section id="surfaces" class="section section-bordered" aria-labelledby="surfaces-heading">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <div class="section-kicker">OPEN-SOURCE PERSONAL OPERATING SYSTEM</div>
+              <h2 id="surfaces-heading" class="section-title">Connected Personal Operating System Tools</h2>
+            </div>
+            <p class="section-desc">
+              Each front door and engine in this system is available as an interactive showcase. Open any tool below to try it.
+            </p>
+          </div>
+
+          <div class="surfaces-grid">
+            <article class="surface-card" style="--card-accent: #7c3aed;">
+              <div>
+                <h3>Agent Civilization</h3>
+                <p>Stateful specialist council and Level 1-4 Adaptive Swarm Ladder driven directly by this engine's live quota headroom feed.</p>
+              </div>
+              <div>
+                <a href="https://civilization.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+            <article class="surface-card" style="--card-accent: #0f766e;">
+              <div>
+                <h3>Agent Intent Router</h3>
+                <p>Classifies every request into 6 canonical functions, scoped context packs, and tool domains ahead of engine dispatch.</p>
+              </div>
+              <div>
+                <a href="https://router.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+            <article class="surface-card" style="--card-accent: #d97706;">
+              <div>
+                <h3>Personal Agent Memory Hub</h3>
+                <p>Shares the 3-layer Engine modal, account lifecycle, Waiting OTP auto-resume, and live task queue with this engine.</p>
+              </div>
+              <div>
+                <a href="https://hub.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+            <article class="surface-card" style="--card-accent: #4f46e5;">
+              <div>
+                <h3>Discord Agent Desk</h3>
+                <p>Dispatches isolated project-room turns and parallel #mention fan-outs into the engine's warm worker pool.</p>
+              </div>
+              <div>
+                <a href="https://discord.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+            <article class="surface-card" style="--card-accent: #047857;">
+              <div>
+                <h3>Input Engine</h3>
+                <p>Shared conversational composer across web apps that sends Auto, Fast, and Think turns directly to engine lanes.</p>
+              </div>
+              <div>
+                <a href="https://input.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+            <article class="surface-card" style="--card-accent: #1e40af;">
+              <div>
+                <h3>Personal Operating System Architecture</h3>
+                <p>Interactive overview of how Discord, voice calls, email, and browser requests reach the same cloud engines.</p>
+              </div>
+              <div>
+                <a href="https://brain.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+            <article class="surface-card" style="--card-accent: #1d4ed8;">
+              <div>
+                <h3>Deep Research Report Desk</h3>
+                <p>Report-first workspace with inline SVG charts powered by engine background workers.</p>
+              </div>
+              <div>
+                <a href="https://desk.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+            <article class="surface-card" style="--card-accent: #0f766e;">
+              <div>
+                <h3>MCP Connector Hub</h3>
+                <p>Lazy local stdio tool gateway invoked by engine workers when tasks need browser or external tools.</p>
+              </div>
+              <div>
+                <a href="https://mcp.mohammed-km.in" class="surface-btn">View</a>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. BOTTOM SECTION ONLY: OPEN-SOURCE ON GITHUB -->
+      <section id="open-source" class="section section-bordered oss-section">
+        <div class="container">
+          <div class="oss-card">
+            <div class="oss-copy">
+              <div class="section-kicker">OPEN-SOURCE REPOSITORY</div>
+              <h2 class="section-title">Run it yourself (Open-Source on GitHub)</h2>
+              <p>
+                Extracted from the production dispatch engine behind my Personal Operating System. Personal endpoints and credentials are stripped out so anyone can run the 3-layer NODES/AGENTS/INFERENCE engine, autonomous provider onboarding, OpenCode Inner Token Bank, and 429 failover under the MIT licence.
+              </p>
+            </div>
+            <div class="oss-action">
+              <a
+                href="https://github.com/mohd-km/agent-engine"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary btn-oss"
+              >
+                View Open-Source Code on GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <div class="footer-title">Multi-Node Agent Engine, by Mohammed KM</div>
+          <p class="footer-note">
+            Everything on this page runs in your browser with simulated demo data. No AI is called and no private infrastructure or credentials are exposed.
+          </p>
+        </div>
+        <div class="footer-meta">
+          <a href="https://mohammed-km.in" target="_blank" rel="noopener noreferrer">mohammed-km.in</a>
+          <span class="sep" aria-hidden="true">/</span>
+          <a href="#top">Back to top</a>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/app.js?v=20261222"></script>
+    <script defer src="/section-nav.js?v=segmented"></script>
+  </body>
+</html>
