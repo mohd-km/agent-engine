@@ -1,0 +1,309 @@
+const PRIMARY_CLOUD_ID = 'mkm-cloud';
+const PRIMARY_PC_ID = 'mkm-pc';
+const VALID_ACCOUNT_STATES = new Set(['active', 'reserve', 'off', 'locked']);
+const VALID_LAYERS = Object.freeze(['NODES', 'AGENTS', 'INFERENCE']);
+
+export const ENGINE_LAYERS = VALID_LAYERS;
+export const PRIMARY_NODE_IDS = Object.freeze({
+  cloud: PRIMARY_CLOUD_ID,
+  pc: PRIMARY_PC_ID,
+});
+
+export function formatCloudSlot(seq) {
+  const n = Math.max(1, Math.round(Number(seq) || 1));
+  if (n >= 1 && n <= 26) return `cloud-${String.fromCharCode(96 + n)}`;
+  return `cloud-${n}`;
+}
+
+export function formatPcSlot(seq) {
+  const n = Math.max(1, Math.round(Number(seq) || 1));
+  if (n >= 1 && n <= 26) return `pc-${String.fromCharCode(96 + n)}`;
+  return `pc-${n}`;
+}
+
+/**
+ * Permanent primary node naming:
+ * - Built-in primary nodes stay `mkm-cloud` and `mkm-pc`.
+ * - Additional secondary slots append `cloud-b`, `cloud-c`, ... or `pc-b`, `pc-c`, ...
+ */
+export function formatNodeDisplayName(node, { multiCloud = false, multiPc = false } = {}) {
+  const id = String(node?.id || '').toLowerCase();
+  const role = String(node?.role || (id === PRIMARY_PC_ID || node?.kind === 'pc' ? 'desktop' : 'server')).toLowerCase();
+  const seq = Math.max(1, Math.round(Number(node?.seq) || 1));
+  if (id === PRIMARY_CLOUD_ID) return PRIMARY_CLOUD_ID;
+  if (id === PRIMARY_PC_ID) return PRIMARY_PC_ID;
+  if (role === 'desktop' || node?.kind === 'pc') {
+    return multiPc || seq > 1 ? `${PRIMARY_PC_ID} · ${formatPcSlot(seq)}` : PRIMARY_PC_ID;
+  }
+  return multiCloud || seq > 1 ? `${PRIMARY_CLOUD_ID} · ${formatCloudSlot(seq)}` : PRIMARY_CLOUD_ID;
+}
+
+export function isPrimaryNode(id) {
+  const key = String(id || '').trim().toLowerCase();
+  return key === PRIMARY_CLOUD_ID || key === PRIMARY_PC_ID;
+}
+
+export function createNodeRegistry(initialNodes = []) {
+  const map = new Map();
+
+  function upsert(raw) {
+    const id = String(raw?.id || '').trim().toLowerCase();
+    if (!id) throw new Error('Node id is required');
+    const role = id === PRIMARY_PC_ID || raw.kind === 'pc' ? 'desktop' : (raw.role || 'server');
+    const prev = map.get(id) || {};
+    const record = {
+      id,
+      role,
+      kind: role === 'desktop' ? 'pc' : 'cloud',
+      provider: raw.provider || prev.provider || (role === 'desktop' ? 'pc' : 'cloud'),
+      seq: Number.isFinite(raw.seq) ? raw.seq : (prev.seq ?? (isPrimaryNode(id) ? 1 : map.size + 1)),
+      permanent: isPrimaryNode(id),
+      online: Boolean(raw.online ?? prev.online ?? false),
+      status: raw.status || prev.status || (raw.online ? 'on' : 'off'),
+      autoIdleMinutes: Number.isFinite(raw.autoIdleMinutes) ? raw.autoIdleMinutes : (prev.autoIdleMinutes ?? 30),
+      bootstrapPhase: raw.bootstrapPhase ?? prev.bootstrapPhase ?? null,
+      ramPct: Number.isFinite(raw.ramPct) ? raw.ramPct : (prev.ramPct ?? 0),
+      activeJobs: Number.isFinite(raw.activeJobs) ? raw.activeJobs : (prev.activeJobs ?? 0),
+      maxJobs: Number.isFinite(raw.maxJobs) ? raw.maxJobs : (prev.maxJobs ?? (role === 'desktop' ? 2 : 4)),
+    };
+    map.set(id, record);
+    return withDisplayNames().find(item => item.id === id);
+  }
+
+  function withDisplayNames() {
+    const all = Array.from(map.values());
+    const multiCloud = all.filter(n => n.role !== 'desktop').length > 1;
+    const multiPc = all.filter(n => n.role === 'desktop').length > 1;
+    return all.map(node => ({
+      ...node,
+      displayName: formatNodeDisplayName(node, { multiCloud, multiPc }),
+    }));
+  }
+
+  // Always seed permanent primary nodes unless explicitly provided in initialNodes
+  upsert({ id: PRIMARY_CLOUD_ID, role: 'server', provider: 'cloud', seq: 1, online: true, status: 'on' });
+  upsert({ id: PRIMARY_PC_ID, role: 'desktop', provider: 'pc', seq: 1, online: true, status: 'on' });
+  for (const node of initialNodes) upsert(node);
+
+  return {
+    list() {
+      return withDisplayNames();
+    },
+    get(id) {
+      return withDisplayNames().find(node => node.id === String(id || '').toLowerCase()) || null;
+    },
+    addSecondary({ id, provider = 'cloud', role = 'server', autoIdleMinutes = 30 } = {}) {
+      const existing = Array.from(map.values()).filter(n => (role === 'desktop' ? n.role === 'desktop' : n.role !== 'desktop'));
+      const seq = existing.reduce((max, n) => Math.max(max, Number(n.seq) || 1), 1) + 1;
+      const slot = role === 'desktop' ? formatPcSlot(seq) : formatCloudSlot(seq);
+      const nodeId = String(id || slot).trim().toLowerCase();
+      if (isPrimaryNode(nodeId)) throw new Error(`Cannot overwrite primary node ${nodeId}`);
+      // Newly added secondary cloud nodes always register OFF ($0/hr spend until explicitly started).
+      return upsert({
+        id: nodeId,
+        role,
+        provider,
+        seq,
+        online: false,
+        status: 'off',
+        autoIdleMinutes,
+      });
+    },
+    setNodeState(id, { online, status, bootstrapPhase = null } = {}) {
+      const key = String(id || '').toLowerCase();
+      if (!map.has(key)) throw new Error(`Unknown node: ${key}`);
+      return upsert({ id: key, online: Boolean(online), status: status || (online ? 'on' : 'off'), bootstrapPhase });
+    },
+    togglePcBackup(enable) {
+      const cloud = map.get(PRIMARY_CLOUD_ID);
+      if (enable && cloud?.online) {
+        return {
+          ok: false,
+          reason: 'Refused: mkm-cloud is online. PC backup only activates when mkm-cloud is unreachable.',
+        };
+      }
+      const pc = upsert({
+        id: PRIMARY_PC_ID,
+        online: true,
+        status: enable ? 'backup_active' : 'on',
+      });
+      return { ok: true, pcBackupActive: Boolean(enable), node: pc };
+    },
+    remove(id) {
+      const key = String(id || '').toLowerCase();
+      if (isPrimaryNode(key)) throw new Error(`Cannot remove permanent primary node ${key}`);
+      const existing = map.get(key);
+      if (!existing) return false;
+      if (existing.online || existing.status === 'on') {
+        throw new Error(`Switch ${key} OFF before removing it`);
+      }
+      return map.delete(key);
+    },
+  };
+}
+
+export function isAccountExpired(account, now = Date.now()) {
+  if (!account) return false;
+  if (account.expired) return true;
+  if (!account.ends) return false;
+  const endsMs = typeof account.ends === 'number' ? account.ends : Date.parse(account.ends);
+  return Number.isFinite(endsMs) && now >= endsMs;
+}
+
+export function createAccountLifecycle(initialAccounts = []) {
+  const accounts = new Map();
+
+  function normalize(raw, now = Date.now()) {
+    const id = String(raw?.id || '').trim();
+    if (!id) throw new Error('Account id is required');
+    const targetState = String(raw.targetState || raw.state || 'active').toLowerCase();
+    if (!VALID_ACCOUNT_STATES.has(targetState)) throw new Error(`Invalid state for account ${id}`);
+    const expired = isAccountExpired(raw, now);
+    const pendingSignIn = Boolean(raw.pendingSignIn) && !expired;
+    const effectiveState = expired || pendingSignIn ? 'off' : (targetState === 'locked' ? 'off' : targetState);
+    return {
+      id,
+      displayName: String(raw.displayName || raw.name || id).trim(),
+      provider: String(raw.provider || 'custom').toLowerCase(),
+      family: raw.family || 'general',
+      state: effectiveState,
+      targetState: targetState === 'locked' ? 'off' : targetState,
+      pendingSignIn,
+      expired,
+      ends: raw.ends || null,
+      signedInAt: raw.signedInAt || null,
+      quotaPct: Number.isFinite(raw.quotaPct) ? raw.quotaPct : null,
+      resetInMin: Number.isFinite(raw.resetInMin) ? raw.resetInMin : null,
+    };
+  }
+
+  for (const acc of initialAccounts) {
+    const norm = normalize(acc);
+    accounts.set(norm.id, norm);
+  }
+
+  return {
+    list({ now = Date.now() } = {}) {
+      const out = [];
+      for (const [id, acc] of accounts.entries()) {
+        const refreshed = normalize(acc, now);
+        accounts.set(id, refreshed);
+        out.push(refreshed);
+      }
+      return out;
+    },
+    add({ id, displayName, provider = 'custom', family = 'general', state = 'active', ends = null } = {}, { now = Date.now() } = {}) {
+      if (!id || accounts.has(id)) throw new Error(`Account id is missing or already exists: ${id}`);
+      const record = normalize({
+        id,
+        displayName: displayName || id,
+        provider,
+        family,
+        targetState: state,
+        state: 'off',
+        pendingSignIn: true,
+        ends,
+      }, now);
+      accounts.set(record.id, record);
+      return record;
+    },
+    rename(id, displayName) {
+      const existing = accounts.get(id);
+      if (!existing) throw new Error(`Unknown account: ${id}`);
+      const nextName = String(displayName || '').trim();
+      if (!nextName) throw new Error('Display name cannot be empty');
+      const updated = { ...existing, displayName: nextName };
+      accounts.set(id, updated);
+      return updated;
+    },
+    completeSignIn(id, { now = Date.now() } = {}) {
+      const existing = accounts.get(id);
+      if (!existing) throw new Error(`Unknown account: ${id}`);
+      if (isAccountExpired(existing, now)) {
+        throw new Error(`Account ${id} is expired; reactivate with a new end date first`);
+      }
+      const updated = normalize({
+        ...existing,
+        pendingSignIn: false,
+        state: existing.targetState || 'active',
+        signedInAt: now,
+      }, now);
+      accounts.set(id, updated);
+      return updated;
+    },
+    setState(id, state, { now = Date.now() } = {}) {
+      const existing = accounts.get(id);
+      if (!existing) throw new Error(`Unknown account: ${id}`);
+      if (isAccountExpired(existing, now)) throw new Error(`Cannot change state of expired account ${id}`);
+      const updated = normalize({ ...existing, state, targetState: state }, now);
+      accounts.set(id, updated);
+      return updated;
+    },
+    expire(id, { reason = 'Expired', now = Date.now() } = {}) {
+      const existing = accounts.get(id);
+      if (!existing) throw new Error(`Unknown account: ${id}`);
+      const updated = {
+        ...existing,
+        expired: true,
+        pendingSignIn: false,
+        state: 'off',
+        expiredReason: reason,
+        expiredAt: now,
+      };
+      accounts.set(id, updated);
+      return updated;
+    },
+    reactivate(id, { displayName, state = 'active', ends = null, now = Date.now() } = {}) {
+      const existing = accounts.get(id);
+      if (!existing) throw new Error(`Unknown account: ${id}`);
+      const updated = normalize({
+        ...existing,
+        displayName: displayName || existing.displayName,
+        expired: false,
+        expiredReason: null,
+        pendingSignIn: true,
+        targetState: state,
+        state: 'off',
+        ends,
+      }, now);
+      accounts.set(id, updated);
+      return updated;
+    },
+    checkAutoExpiry(now = Date.now()) {
+      const newlyExpired = [];
+      for (const [id, acc] of accounts.entries()) {
+        if (!acc.expired && isAccountExpired(acc, now)) {
+          const updated = {
+            ...acc,
+            expired: true,
+            pendingSignIn: false,
+            state: 'off',
+            expiredReason: 'Plan end date reached',
+            expiredAt: now,
+          };
+          accounts.set(id, updated);
+          newlyExpired.push(updated);
+        }
+      }
+      return newlyExpired;
+    },
+  };
+}
+
+export function createEngineSnapshot({ nodes = [], agents = [], inference = [], headroom = null } = {}) {
+  return {
+    layers: {
+      NODES: nodes,
+      AGENTS: agents,
+      INFERENCE: inference,
+    },
+    counts: {
+      nodes: nodes.length,
+      onlineNodes: nodes.filter(n => n.online).length,
+      agents: agents.length,
+      activeAgents: agents.filter(a => a.state === 'active' && !a.expired && !a.pendingSignIn).length,
+      inferenceProviders: inference.length,
+    },
+    headroom,
+  };
+}

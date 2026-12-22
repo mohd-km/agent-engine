@@ -19,6 +19,34 @@ export { DESTRUCTIVE_SHELL_PATTERNS, checkPreTool, extractPreToolTargets, loadSc
 export { PROVENANCE_TAGS, checkProvenance, checkReplyClaims, parseProvenance, tagProvenance, verifyFiles } from './result-gate.js';
 export { DEFAULT_PRIORITY_LIMITS, TIER_LABELS, canAdmitPriorityJob, scorePriority, sortQueueByPriority } from './priority.js';
 export { dedupePromptBlocks } from './routing-context.js';
+export {
+  ENGINE_LAYERS,
+  PRIMARY_NODE_IDS,
+  createAccountLifecycle,
+  createEngineSnapshot,
+  createNodeRegistry,
+  formatCloudSlot,
+  formatNodeDisplayName,
+  formatPcSlot,
+  isAccountExpired,
+  isPrimaryNode,
+} from './engine-layers.js';
+export {
+  HARD_GATE_TYPES,
+  ONBOARD_KINDS,
+  ONBOARD_MODES,
+  ONBOARD_PROVIDERS,
+  ONBOARD_WATERFALL_STAGES,
+  createOnboardingController,
+} from './provider-onboarding.js';
+export {
+  INNER_TOKEN_BANK_PROVIDERS,
+  computeQuotaHeadroomFeed,
+  scoreInnerTokenBankTelemetry,
+  selectAdaptiveSwarmLevel,
+  selectInnerTokenBankRoute,
+  summarizeInnerTokenBank,
+} from './token-bank.js';
 
 export function route(task, mode = 'auto') {
   if (!['auto', 'fast', 'think'].includes(mode)) throw new Error('Invalid routing mode');
