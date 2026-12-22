@@ -154,7 +154,7 @@ The engine organizes compute, subscription accounts, and inference APIs into thr
 
 ## Live quota headroom feed and Level 1-4 Adaptive Swarm Ladder
 
-`computeQuotaHeadroomFeed` aggregates active subscription pool headroom (`high` >= 40%, `moderate` 20-39%, `low` < 20%) and feeds `selectAdaptiveSwarmLevel` for the [Agent Civilization](https://civilization.mohammed-km.in) Level 1-4 Adaptive Swarm Ladder:
+`computeQuotaHeadroomFeed` aggregates active subscription pool headroom (`high` >= 40%, `moderate` 20-39%, `low` < 20%) and feeds `selectAdaptiveSwarmLevel` for the [Agent Council](https://council.mohammed-km.in) Level 1-4 Adaptive Swarm Ladder:
 
 - **Level 1 (`single_fast`):** Focused single-scope tasks and lookups.
 - **Level 2 (`parallel_swarm`):** Disjoint parallel workstreams across healthy nodes.
@@ -174,7 +174,7 @@ Agent Engine grew out of the [Personal Operating System](https://brain.mohammed-
 |---|---|---|---|
 | **Personal Operating System Architecture** | Core portable Markdown memory, routing, and dual-platform architecture | [brain.mohammed-km.in](https://brain.mohammed-km.in) | System architecture |
 | **Multi-Node Agent Engine** **(this repo)** | 3-layer `NODES`/`AGENTS`/`INFERENCE` engine, autonomous onboarding, Inner Token Bank, and quota headroom feed | [engine.mohammed-km.in](https://engine.mohammed-km.in) | [mohd-km/agent-engine](https://github.com/mohd-km/agent-engine) |
-| **Agent Civilization** | Stateful specialist council and Level 1-4 Adaptive Swarm Ladder powered by the engine's live quota headroom feed | [civilization.mohammed-km.in](https://civilization.mohammed-km.in) | [mohd-km/agent-civilization](https://github.com/mohd-km/agent-civilization) |
+| **Agent Council** | Stateful specialist council and Level 1-4 Adaptive Swarm Ladder powered by the engine's live quota headroom feed | [council.mohammed-km.in](https://council.mohammed-km.in) | [mohd-km/agent-council](https://github.com/mohd-km/agent-council) |
 | **Agent Intent Router** | Classifies requests before they reach an agent | [router.mohammed-km.in](https://router.mohammed-km.in) | [mohd-km/agent-intent-router](https://github.com/mohd-km/agent-intent-router) |
 | **Personal Agent Memory Hub** | Daily one-page hub for tasks, 5-type inline approvals, and multi-agent job tracking | [hub.mohammed-km.in](https://hub.mohammed-km.in) | [mohd-km/memory-hub](https://github.com/mohd-km/memory-hub) |
 | **Deep Research Report Desk** | Report-first research workspace with inline SVG charts to ingest new ideas into your brain | [desk.mohammed-km.in](https://desk.mohammed-km.in) | [mohd-km/research-desk](https://github.com/mohd-km/research-desk) |
