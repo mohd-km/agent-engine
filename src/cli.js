@@ -7,16 +7,20 @@ import {
   auditExecutionTrail,
   checkPreTool,
   checkReplyClaims,
+  computeQuotaHeadroomFeed,
   formatTrailAudit,
   resolveIntent,
   loadEnv,
   loadNodes,
   localNode,
   schedule,
+  selectAdaptiveSwarmLevel,
+  selectInnerTokenBankRoute,
+  summarizeInnerTokenBank,
 } from './index.js';
 import { executeJob } from './worker.js';
 
-const usage = 'Usage: agent-mesh run|plan|fast|audit|steward|gate [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] [--scars PATH] [--strict-provenance] "task"';
+const usage = 'Usage: agent-mesh run|plan|fast|audit|steward|gate|token-bank|headroom [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] [--scars PATH] [--strict-provenance] "task"';
 
 async function main() {
   const { values, positionals: [action, ...words] } = parseArgs({
@@ -70,6 +74,31 @@ async function main() {
     const files = values.trail?.length ? values.trail : [ `${values['data-dir']}/trail.jsonl` ];
     const report = await auditExecutionTrail(files, { days });
     console.log(values.markdown ? formatTrailAudit(report) : JSON.stringify(report, null, 2));
+    return;
+  }
+
+  if (action === 'token-bank') {
+    const summary = summarizeInnerTokenBank();
+    const route = selectInnerTokenBankRoute({ profile: values.mode === 'think' ? 'heavy_code' : 'stateless_fast' });
+    console.log(JSON.stringify({
+      providers: summary.providerCount,
+      models: summary.modelCount,
+      pressureMode: route.pressureMode,
+      selected: route.selected,
+      topCandidates: route.candidates.slice(0, 5),
+    }, null, 2));
+    return;
+  }
+
+  if (action === 'headroom') {
+    const samplePrompt = words.join(' ').trim() || 'Compare two architecture options for our deployment pipeline';
+    const sampleAccounts = [
+      { id: 'codex-primary', provider: 'codex', state: 'active', quotaPct: 72 },
+      { id: 'claude-pool', provider: 'claude', state: 'active', quotaPct: 58 },
+    ];
+    const headroom = computeQuotaHeadroomFeed(sampleAccounts);
+    const ladder = selectAdaptiveSwarmLevel(samplePrompt, { headroom });
+    console.log(JSON.stringify({ headroom, ladder }, null, 2));
     return;
   }
 

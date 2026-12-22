@@ -136,14 +136,45 @@ flowchart LR
   F --> G
 ```
 
+## 3-layer Engine (`NODES` / `AGENTS` / `INFERENCE`)
+
+The engine organizes compute, subscription accounts, and inference APIs into three explicit layers (`createNodeRegistry`, `createAccountLifecycle`, `createEngineSnapshot`):
+
+- **`NODES` (permanent primary naming + secondary slots):** Built-in primary nodes keep permanent names (`mkm-cloud` for the primary server and `mkm-pc` for the desktop node). Secondary cloud or desktop slots append `mkm-cloud · cloud-b`, `cloud-c`, or `mkm-pc · pc-b`. Secondary cloud nodes register `OFF` ($0/hr spend until explicitly switched on) with auto-idle shutdown timers, and PC backup activation is refused while `mkm-cloud` is healthy.
+- **`AGENTS` (account lifecycle):** Accounts support add (entering `pending_sign_in` until sign-in finishes), rename, sign-in verification, 3-state routing policy (`Active`, `Reserve`, `Off`), automatic plan expiry via ISO `ends` dates (`checkAutoExpiry`), and reactivation back through fresh sign-in.
+- **`INFERENCE` (OpenCode Inner Token Bank):** 13 providers and 27 curated models across Tier 1 free APIs + local Ollama, Tier 2 monthly free-credit gateways, and Tier 3 capped prepaid reserves (`summarizeInnerTokenBank`, `selectInnerTokenBankRoute`). Tracks 14-day exponential decay telemetry, auto-quarantines models for 6 hours after 3 consecutive failures, enforces quality floors on heavy coding, and computes Inner Dynamic Pressure Modes (`abundant`, `tight`, `scarcity`).
+
+## Zero-copy-paste autonomous provider onboarding
+
+`createOnboardingController` provides an `Auto | Manual` toggle across `+Add Node`, `+Add Agent`, and `+Add Inference API`:
+
+1. **Tier 1 (`cli_check`):** Deterministic 0-token CLI and environment check (`hcloud`, `oci`, `gcloud`, `doctl`, `wrangler`, `vercel`, or existing secret references).
+2. **Tier 2 (`pc_browser`):** Silent background browser automation on `mkm-pc` to generate or verify credentials without manual copy-paste.
+3. **Tier 3 (`waiting_human` OTP / Done auto-resume):** Pauses only on genuine hard gates (`2FA/OTP`, `CAPTCHA`, `KYC`, `login_required`, `billing_confirmation`), links a Waiting task ID, and auto-resumes when the owner replies with an OTP or taps Done via `resume({ waitingTaskId, note, done })` without persisting raw secrets or OTP codes to disk.
+
+## Live quota headroom feed and Level 1-4 Adaptive Swarm Ladder
+
+`computeQuotaHeadroomFeed` aggregates active subscription pool headroom (`high` >= 40%, `moderate` 20-39%, `low` < 20%) and feeds `selectAdaptiveSwarmLevel` for the [Agent Civilization](https://civilization.mohammed-km.in) Level 1-4 Adaptive Swarm Ladder:
+
+- **Level 1 (`single_fast`):** Focused single-scope tasks and lookups.
+- **Level 2 (`parallel_swarm`):** Disjoint parallel workstreams across healthy nodes.
+- **Level 3 (`mini_civilization`):** Bounded multi-angle synthesis (`advocate`, `skeptic`, `operator`, `synthesizer`). Auto-downgrades to Level 1 when max active subscription quota drops below 20%.
+- **Level 4 (`deep_solver_swarm`):** Independent solvers plus adversarial verification for frontier technical problems. Runs full 2-round swarm at >=40% headroom, compresses to 1 round at 20-39%, and auto-downgrades to Level 1 below 20%.
+
+```bash
+node src/cli.js token-bank
+node src/cli.js headroom "Prove the optimal scheduling bound and verify edge cases"
+```
+
 ## Ecosystem
 
-Agent Engine grew out of the [Digital Brain project](https://brain.mohammed-km.in), which keeps memory, rules and project state in a portable Markdown folder. You can install the engine on its own.
+Agent Engine grew out of the [Personal Operating System](https://brain.mohammed-km.in), which keeps memory, rules and project state in a portable Markdown folder. You can install the engine on its own.
 
 | Component | What it does in the system | Interactive Prototype | Open-Source Repo |
 |---|---|---|---|
-| **Digital Brain Architecture** | Core portable Markdown memory, routing, and dual-platform architecture | [brain.mohammed-km.in](https://brain.mohammed-km.in) | System architecture |
-| **Multi-Node Agent Engine** **(this repo)** | Routes work across local CLIs, API failover, and PC + cloud compute nodes | [engine.mohammed-km.in](https://engine.mohammed-km.in) | [mohd-km/agent-engine](https://github.com/mohd-km/agent-engine) |
+| **Personal Operating System Architecture** | Core portable Markdown memory, routing, and dual-platform architecture | [brain.mohammed-km.in](https://brain.mohammed-km.in) | System architecture |
+| **Multi-Node Agent Engine** **(this repo)** | 3-layer `NODES`/`AGENTS`/`INFERENCE` engine, autonomous onboarding, Inner Token Bank, and quota headroom feed | [engine.mohammed-km.in](https://engine.mohammed-km.in) | [mohd-km/agent-engine](https://github.com/mohd-km/agent-engine) |
+| **Agent Civilization** | Stateful specialist council and Level 1-4 Adaptive Swarm Ladder powered by the engine's live quota headroom feed | [civilization.mohammed-km.in](https://civilization.mohammed-km.in) | [mohd-km/agent-civilization](https://github.com/mohd-km/agent-civilization) |
 | **Agent Intent Router** | Classifies requests before they reach an agent | [router.mohammed-km.in](https://router.mohammed-km.in) | [mohd-km/agent-intent-router](https://github.com/mohd-km/agent-intent-router) |
 | **Personal Agent Memory Hub** | Daily one-page hub for tasks, 5-type inline approvals, and multi-agent job tracking | [hub.mohammed-km.in](https://hub.mohammed-km.in) | [mohd-km/memory-hub](https://github.com/mohd-km/memory-hub) |
 | **Deep Research Report Desk** | Report-first research workspace with inline SVG charts to ingest new ideas into your brain | [desk.mohammed-km.in](https://desk.mohammed-km.in) | [mohd-km/research-desk](https://github.com/mohd-km/research-desk) |
