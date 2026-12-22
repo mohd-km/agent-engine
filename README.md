@@ -168,11 +168,11 @@ node src/cli.js headroom "Prove the optimal scheduling bound and verify edge cas
 
 ## Ecosystem
 
-Agent Engine grew out of the [Personal Operating System](https://brain.mohammed-km.in), which keeps memory, rules and project state in a portable Markdown folder. You can install the engine on its own.
+Agent Engine grew out of the [Digital Brain Architecture](https://brain.mohammed-km.in), which keeps memory, rules and project state in a portable Markdown folder. You can install the engine on its own.
 
 | Component | What it does in the system | Interactive Prototype | Open-Source Repo |
 |---|---|---|---|
-| **Personal Operating System Architecture** | Core portable Markdown memory, routing, and dual-platform architecture | [brain.mohammed-km.in](https://brain.mohammed-km.in) | System architecture |
+| **Digital Brain Architecture** | Core portable Markdown memory, routing, and dual-platform architecture | [brain.mohammed-km.in](https://brain.mohammed-km.in) | System architecture |
 | **Multi-Node Agent Engine** **(this repo)** | 3-layer `NODES`/`AGENTS`/`INFERENCE` engine, autonomous onboarding, Inner Token Bank, and quota headroom feed | [engine.mohammed-km.in](https://engine.mohammed-km.in) | [mohd-km/agent-engine](https://github.com/mohd-km/agent-engine) |
 | **Agent Council** | Stateful specialist council and Level 1-4 Adaptive Swarm Ladder powered by the engine's live quota headroom feed | [council.mohammed-km.in](https://council.mohammed-km.in) | [mohd-km/agent-council](https://github.com/mohd-km/agent-council) |
 | **Agent Intent Router** | Classifies requests before they reach an agent | [router.mohammed-km.in](https://router.mohammed-km.in) | [mohd-km/agent-intent-router](https://github.com/mohd-km/agent-intent-router) |
