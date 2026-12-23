@@ -1901,3 +1901,14 @@ svg {
   max-width: 100%;
 }
 .bank-grid, .surfaces-grid, .safeguards-grid { align-items: stretch; }
+
+.hero .hero-thesis, .hero .hero-sub, .hero .hero-subtitle { max-width: 960px; }
+.hero-text { width: 100%; }
+.surface-card, #surfaces .tool-card { display: flex; flex-direction: column; }
+.surface-card > div:last-child, .tool-card > div:last-child {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: auto;
+}
+.tool-code { color: #334155; font: 600 14px Inter, sans-serif; text-underline-offset: 3px; }

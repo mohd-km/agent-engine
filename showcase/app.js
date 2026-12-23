@@ -262,12 +262,12 @@ function runTrailAuditDemo() {
     {
       pattern: 'billing :: exported monthly invoice totals',
       count: 4,
-      action: 'Promote to 0-token readSource or Tier-1 local model'
+      action: 'Use saved data or a local model for this task'
     },
     {
       pattern: 'ops :: checked weekly backup heartbeat',
       count: 3,
-      action: 'Promote to 0-token readSource or Tier-1 local model'
+      action: 'Use saved data or a local model for this task'
     },
     {
       pattern: 'queue :: high server load holds (cap 10)',
@@ -448,7 +448,7 @@ function renderSections() {
       edit.setAttribute('aria-label', `Edit ${nameOf(item)}`);
       edit.addEventListener('click', () => setup(kind, item.id, edit));
       if (item.subscription_policy) {
-        badge.textContent = item.subscription_policy;
+        badge.textContent = item.subscription_policy === 'owner_locked' ? 'Locked by owner' : 'Shared reserve';
         badge.classList.add('policy-badge');
         description = item.subscription_policy === 'owner_locked'
           ? 'Locked by the owner. No checks, edits or routing.'

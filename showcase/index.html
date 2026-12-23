@@ -58,10 +58,10 @@
           <div class="eyebrow">OPEN-SOURCE ENGINE</div>
           <h1 class="hero-title">Multi-Node Agent Engine</h1>
           <p class="hero-thesis">
-            Pick a machine with room to run, use a coding CLI signed in on that machine, or send a text task to an inference API. See which route the engine chooses and what your share costs each month.
+            When one computer is busy, a task can sit in line. Agent Engine checks which computer or online service has room and sends the work there. Try a sample task to see what it picks and why.
           </p>
           <div class="hero-actions">
-            <a href="#prototype" class="btn btn-primary">Try the 3-layer console</a>
+            <a href="#prototype" class="btn btn-primary">Try a sample task</a>
           </div>
         </div>
       </section>
@@ -235,22 +235,22 @@
                   </div>
                 </div>
                 <div class="token-bank-grid engine-grid" id="token-bank-grid"></div>
-                <p class="tb-card-meta">The Dual Token Bank works like two concentric rings. Fast and Think each take turns across eligible gateways. Each job uses 100 of the 200 demo credits first, then round-robin routing continues independently.</p>
+                <p class="tb-card-meta">Quick and complex requests take turns using available services on separate schedules. Each demo job uses 100 credits until the first 200 run out.</p>
                 <div class="engine-grid bank-grid">
                   <article class="account-card">
-                    <h4>Fast Token Bank</h4>
+                    <h4>Quick tasks</h4>
                     <p id="fast-bank-models"></p>
                     <button type="button" class="scenario-chip" data-bank="fast">Try a Fast request</button>
                   </article>
                   <article class="account-card">
-                    <h4>Think Token Bank</h4>
+                    <h4>Complex tasks</h4>
                     <p id="think-bank-models"></p>
                     <button type="button" class="scenario-chip" data-bank="think">Try a Think request</button>
                   </article>
                 </div>
                 <div class="provider-bar">
                   <button type="button" class="scenario-chip" id="try-bank-batch">Route four Fast jobs</button>
-                  <button type="button" class="scenario-chip" id="reset-banks">Reset banks</button>
+                  <button type="button" class="scenario-chip" id="reset-banks">Reset demo</button>
                 </div>
                 <output id="bank-result" aria-live="polite"></output>
                 <button type="button" class="scenario-chip section-cost-bar" aria-expanded="false" aria-controls="inference-cost">
@@ -459,73 +459,81 @@
             <article class="surface-card" style="--card-accent: #7c3aed;">
               <div>
                 <h3>Agent Council</h3>
-                <p>Specialists deliberate over a shared question and run parallel solvers when the task needs them.</p>
+                <p>Compare advice from six AI specialists and see where they disagree before making a decision.</p>
               </div>
               <div>
                 <a href="https://council.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/agent-council">GitHub</a>
               </div>
             </article>
             <article class="surface-card" style="--card-accent: #0f766e;">
               <div>
                 <h3>Agent Intent Router</h3>
-                <p>Classifies every request into 6 canonical functions, scoped context packs, and tool domains ahead of engine dispatch.</p>
+                <p>Match a request to the right specialist and send only the notes needed for the job.</p>
               </div>
               <div>
                 <a href="https://router.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/agent-intent-router">GitHub</a>
               </div>
             </article>
             <article class="surface-card" style="--card-accent: #d97706;">
               <div>
-                <h3>Personal Agent Memory Hub</h3>
-                <p>Browse tasks and project context in one place and send work to the engine.</p>
+                <h3>Memory Hub</h3>
+                <p>Review tasks, project notes and requests for approval in one workspace.</p>
               </div>
               <div>
                 <a href="https://hub.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/memory-hub">GitHub</a>
               </div>
             </article>
             <article class="surface-card" style="--card-accent: #4f46e5;">
               <div>
                 <h3>Discord Agent Desk</h3>
-                <p>Dispatches isolated project-room turns and parallel #mention fan-outs into the engine's warm worker pool.</p>
+                <p>Discuss work in project channels and see updates from the same tasks in Memory Hub.</p>
               </div>
               <div>
                 <a href="https://discord.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/discord-agent">GitHub</a>
               </div>
             </article>
             <article class="surface-card" style="--card-accent: #047857;">
               <div>
                 <h3>Input Engine</h3>
-                <p>Shared conversational composer across web apps that sends Auto, Fast, and Think turns directly to engine lanes.</p>
+                <p>Type or dictate a request and keep each conversation with the right project.</p>
               </div>
               <div>
                 <a href="https://input.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/input-engine">GitHub</a>
               </div>
             </article>
             <article class="surface-card" style="--card-accent: #1e40af;">
               <div>
                 <h3>Digital Brain Architecture</h3>
-                <p>Interactive overview of how Discord, voice calls, email, and browser requests reach the same cloud engines.</p>
+                <p>Follow a request from a chat to the notes it needs, the work it starts and the result you see.</p>
               </div>
               <div>
                 <a href="https://brain.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/mohd-km#projects">GitHub</a>
               </div>
             </article>
             <article class="surface-card" style="--card-accent: #1d4ed8;">
               <div>
-                <h3>Deep Research Report Desk</h3>
-                <p>Report-first workspace with inline SVG charts powered by engine background workers.</p>
+                <h3>Research Desk</h3>
+                <p>Read a report, check its sources and ask follow-up questions in the same place.</p>
               </div>
               <div>
                 <a href="https://desk.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/research-desk">GitHub</a>
               </div>
             </article>
             <article class="surface-card" style="--card-accent: #0f766e;">
               <div>
                 <h3>MCP Connector Hub</h3>
-                <p>Lazy local stdio tool gateway invoked by engine workers when tasks need browser or external tools.</p>
+                <p>Find the right connection to another app and open it only when needed.</p>
               </div>
               <div>
                 <a href="https://mcp.mohammed-km.in" class="surface-btn">View</a>
+                <a class="tool-code" href="https://github.com/mohd-km/mcp-connector-hub">GitHub</a>
               </div>
             </article>
           </div>
