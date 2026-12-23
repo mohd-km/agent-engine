@@ -224,36 +224,6 @@
                 </button>
               </div>
 
-              <section class="console-section" id="nodes-panel" aria-labelledby="nodes-heading">
-                <div class="console-section-head">
-                  <div class="layer-head-left">
-                    <span class="layer-tag layer-nodes">NODES</span>
-                    <h3 class="panel-label" id="nodes-heading">Compute Nodes</h3>
-                  </div>
-                  <div class="layer-head-right">
-                    <button type="button" class="scenario-chip" aria-expanded="false" aria-controls="nodes-cost">Cost</button>
-                    <button type="button" class="btn-layer-add" data-setup="nodes">+ Add Node</button>
-                  </div>
-                </div>
-                <div class="nodes-grid engine-grid" id="nodes-grid"></div>
-                <div class="cost-disclosure" id="nodes-cost" hidden></div>
-              </section>
-
-              <section class="console-section" id="agents-panel" aria-labelledby="agents-heading">
-                <div class="console-section-head">
-                  <div class="layer-head-left">
-                    <span class="layer-tag layer-agents">AGENTS</span>
-                    <h3 class="panel-label" id="agents-heading">Local Coding CLIs</h3>
-                  </div>
-                  <div class="layer-head-right">
-                    <button type="button" class="scenario-chip" aria-expanded="false" aria-controls="agents-cost">Cost</button>
-                    <button type="button" class="btn-layer-add" data-setup="agents">+ Add Agent</button>
-                  </div>
-                </div>
-                <div class="account-policy-grid engine-grid" id="account-policy-grid"></div>
-                <div class="cost-disclosure" id="agents-cost" hidden></div>
-              </section>
-
               <section class="console-section" id="inference-panel" aria-labelledby="inference-heading">
                 <div class="console-section-head">
                   <div class="layer-head-left">
@@ -261,11 +231,31 @@
                     <h3 class="panel-label" id="inference-heading">Inference APIs</h3>
                   </div>
                   <div class="layer-head-right">
-                    <button type="button" class="scenario-chip" aria-expanded="false" aria-controls="inference-cost">Cost</button>
                     <button type="button" class="btn-layer-add" data-setup="inference">+ Add Inference API</button>
                   </div>
                 </div>
                 <div class="token-bank-grid engine-grid" id="token-bank-grid"></div>
+                <p class="tb-card-meta">The simulated gateway starts with 200 free tokens. Each demo job uses 100. Eligible providers take turns after the expiring credits run out.</p>
+                <div class="engine-grid bank-grid">
+                  <article class="account-card">
+                    <h4>Fast Token Bank</h4>
+                    <p id="fast-bank-models"></p>
+                    <button type="button" class="scenario-chip" data-bank="fast">Try a Fast request</button>
+                  </article>
+                  <article class="account-card">
+                    <h4>Think Token Bank</h4>
+                    <p id="think-bank-models"></p>
+                    <button type="button" class="scenario-chip" data-bank="think">Try a Think request</button>
+                  </article>
+                </div>
+                <div class="provider-bar">
+                  <button type="button" class="scenario-chip" id="try-bank-batch">Route four Fast jobs</button>
+                  <button type="button" class="scenario-chip" id="reset-banks">Reset banks</button>
+                </div>
+                <output id="bank-result" aria-live="polite"></output>
+                <button type="button" class="scenario-chip section-cost-bar" aria-expanded="false" aria-controls="inference-cost">
+                  <span>Cost</span><span class="cost-bar-value"></span>
+                </button>
                 <div class="cost-disclosure" id="inference-cost" hidden></div>
                 <div class="provider-bar">
                   <label class="toggle-wrap" for="sim-429-toggle">
@@ -276,6 +266,42 @@
                   <button type="button" class="scenario-chip" id="try-inference">Try inference failover</button>
                 </div>
               </section>
+
+              <section class="console-section" id="nodes-panel" aria-labelledby="nodes-heading">
+                <div class="console-section-head">
+                  <div class="layer-head-left">
+                    <span class="layer-tag layer-nodes">NODES</span>
+                    <h3 class="panel-label" id="nodes-heading">Compute Nodes</h3>
+                  </div>
+                  <div class="layer-head-right">
+                    <button type="button" class="btn-layer-add" data-setup="nodes">+ Add Node</button>
+                  </div>
+                </div>
+                <div class="nodes-grid engine-grid" id="nodes-grid"></div>
+                <button type="button" class="scenario-chip section-cost-bar" aria-expanded="false" aria-controls="nodes-cost">
+                  <span>Cost</span><span class="cost-bar-value"></span>
+                </button>
+                <div class="cost-disclosure" id="nodes-cost" hidden></div>
+              </section>
+
+              <section class="console-section" id="agents-panel" aria-labelledby="agents-heading">
+                <div class="console-section-head">
+                  <div class="layer-head-left">
+                    <span class="layer-tag layer-agents">AGENTS</span>
+                    <h3 class="panel-label" id="agents-heading">Local Coding CLIs</h3>
+                  </div>
+                  <div class="layer-head-right">
+                    <button type="button" class="btn-layer-add" data-setup="agents">+ Add Agent</button>
+                  </div>
+                </div>
+                <div class="account-policy-grid engine-grid" id="account-policy-grid"></div>
+                <button type="button" class="scenario-chip section-cost-bar" aria-expanded="false" aria-controls="agents-cost">
+                  <span>Cost</span><span class="cost-bar-value"></span>
+                </button>
+                <div class="cost-disclosure" id="agents-cost" hidden></div>
+              </section>
+
+
 
               <dialog id="total-cost-dialog" class="result-panel engine-dialog" aria-labelledby="total-cost-heading">
                 <div class="result-panel-head">

@@ -178,7 +178,7 @@ test('Auto Fast tries the local CLI then fails over across gateway errors in sta
   });
   assert.equal(result, 'Gateway response');
   assert.deepEqual(calls, ['cli', 'openrouter.ai', 'api.groq.com', 'api.sambanova.ai', 'gateway.example']);
-  assert.deepEqual(holds, [['openrouter', 5000]]);
+  assert.deepEqual(holds, [['openrouter|fast', 5000]]);
   assert.deepEqual(configuredProviders({
     OPENAI_API_KEY: 'x', GROQ_API_KEY: 'x', GROQ_FAST_MODEL: 'model', OLLAMA_MODEL: 'local',
     OPENAI_COMPATIBLE_API_KEY: 'x', OPENAI_COMPATIBLE_FAST_MODEL: 'custom',

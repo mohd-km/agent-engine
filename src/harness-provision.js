@@ -54,6 +54,7 @@ export function checkNodeEligibility(node, blueprint, health = node) {
     ['disk', health?.freeDiskBytes, blueprint.minDiskGb * gib],
   ];
   const reasons = [];
+  if (node.online === false || health?.healthy === false) reasons.push('Node is offline');
   for (const [label, available, minimum] of checks) {
     if (!Number.isFinite(available) || available < 0) reasons.push(`Live free ${label} is unavailable`);
     else if (available < minimum) reasons.push(`Needs ${minimum / gib} GiB free ${label}`);
@@ -71,7 +72,8 @@ export async function installTool(id, { run = exec, platform = process.platform 
 
 export async function probeAccount(blueprint, { run = exec, cwd, find = findExecutable, platform = process.platform } = {}) {
   const { cmd, args, okPattern } = blueprint.healthProbe;
-  const signedIn = output => new RegExp(okPattern, 'im').test(output);
+  const signedIn = output => new RegExp(okPattern, 'im').test(output) &&
+    !/\b(?:not (?:logged|signed) in|login required|unauthorized|invalid_grant|token expired)\b/i.test(output);
   try {
     const executable = platform === 'win32' ? await find(cmd) ?? cmd : cmd;
     const [binary, invocationArgs] = cliInvocation(executable, args, platform);

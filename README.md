@@ -152,7 +152,17 @@ node src/cli.js provision codex --blueprints blueprints.example.json --apply --s
 
 Set `WORKER_KIND=pc` for a remote desktop worker. Cloud workers default to `cloud`. For cloud provisioning set `WORKER_KIND=cloud` or pass `--node cloud`. Set `AGENT_BLUEPRINTS` to the same trusted local blueprint file on the scheduler and workers to override their defaults.
 
-**Inference.** Set credentials and models in the worker environment. OpenRouter, Groq, SambaNova and a generic OpenAI-compatible gateway use `_API_KEY`, `_FAST_MODEL`, `_THINK_MODEL` and optional `_BASE_URL` under their prefixes in [.env.example](.env.example). The generic `OPENAI_COMPATIBLE_BASE_URL` is required. Set at least one gateway model. Native OpenAI Responses, Anthropic, Gemini and local Ollama remain available.
+**Inference.** Configure official API credentials in the worker environment. Supported gateway prefixes are `OPENROUTER`, `AI_GATEWAY` (Vercel AI Gateway), `GROQ`, `SAMBANOVA`, `OPENAI_COMPATIBLE` and `CLOUD_NODE`. Each uses `_API_KEY` and optionally `_FAST_MODEL`, `_THINK_MODEL` and `_BASE_URL`. Custom and cloud node endpoints require `_BASE_URL` pointing to an OpenAI-compatible API such as `https://gateway.example/v1`. Native OpenAI Responses, Anthropic and Gemini are also supported. For Ollama, set `OLLAMA_URL` or `OLLAMA_DISCOVER_MODELS=1` to discover local models, including Qwen, via `/api/tags`. Existing `OLLAMA_MODEL` and `OLLAMA_THINK_MODEL` pins still work.
+
+### Fast and Think Token Banks
+
+Auto mode keeps bounded reads and transformations on Fast and selects Think for more involved work. An explicit mode remains available. The API banks rotate independently across eligible providers, including when a worker handles simultaneous jobs. The Fast bank never borrows a Think model to answer a simple request. A rate limit cools down that provider's role family, leaving its other role available. A rejected API key cools down both roles.
+
+A gateway with no model pins discovers text-capable models through its official `/models` endpoint. Set `_DISCOVER_MODELS=1` to discover an unpinned role, or `0` to disable discovery. Explicit model IDs take precedence. Discovered model selection uses catalog metadata and model labels, favoring lower advertised token prices within each role. The catalog is cached for 15 minutes per worker, with the last successful list available if a refresh fails.
+
+Give a gateway a monthly grant by setting `<PREFIX>_FREE_CREDIT_TOKENS` to the remaining tokens and `<PREFIX>_FREE_CREDIT_EXPIRES_AT` to a UTC timestamp such as `2030-02-01T00:00:00Z`. The two banks use a shared grant balance when they use the same gateway and prioritize the soonest expiry with enough estimated headroom. The worker reserves an estimate before dispatch, reconciles it with reported usage when available, and rotates among equally eligible gateways. Refresh the grant at the start of each month. The balance is process-local, so account for usage across workers and restarts when setting it. Provider billing and spending limits remain authoritative.
+
+Use `agent-mesh run --engine inference "Summarize this release note"` to try the API path. Regular Auto routing retains its local CLI and deterministic-read behavior.
 
 ```bash
 node src/cli.js run --engine inference --mode fast "Summarize this release in two lines"

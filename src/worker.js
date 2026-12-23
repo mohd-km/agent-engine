@@ -5,7 +5,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { runtimeOptions, isDeterministicRead } from './runtime-options.js';
 import { cliName, detectClis, runCli } from './cli-runner.js';
-import { route, engineDirective, classifyCapability, configuredProviders, failover, loadEnv, checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes, preferCapability, Ledger, resolveTier0, WarmWorkerPool } from './index.js';
+import { route, engineDirective, classifyCapability, configuredProviders, createDualTokenBank, failover, loadEnv, checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes, preferCapability, Ledger, resolveTier0, WarmWorkerPool } from './index.js';
 
 // Default strengths of locally installed coding tools.
 const CLI_CAPABILITIES = { claude: ['code_heavy', 'long_doc'], codex: ['code_heavy'], gemini: ['visual_ui', 'long_doc'], agy: ['visual_ui', 'long_doc'] };
@@ -15,6 +15,8 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
   if (!token) throw new Error('WORKER_TOKEN is required');
   if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) throw new Error('Invalid worker concurrency');
   if (!['cloud', 'pc', 'local'].includes(kind)) throw new Error('Invalid worker kind');
+  const apis = inferenceProviders ?? configuredProviders();
+  const tokenBank = createDualTokenBank();
   let active = 0;
   const send = (res, status, body) => { res.writeHead(status, {'content-type':'application/json', 'cache-control':'no-store'}); res.end(JSON.stringify(body)); };
   const authorized = value => { const a = Buffer.from(value || ''), b = Buffer.from(`Bearer ${token}`); return a.length === b.length && timingSafeEqual(a,b); };
@@ -39,7 +41,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
           maxConcurrency,
           capabilities:{
             clis:clis.map(c=>cliName(c.name)).filter(name => enabled(providerStates, 'cli:' + name)),
-            providers:(inferenceProviders ?? configuredProviders()).filter(p => enabled(providerStates, p.id)).map(p=>p.id),
+            providers:apis.filter(p => enabled(providerStates, p.id)).map(p=>p.id),
           },
         });
       }
@@ -51,7 +53,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
         let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 1024*1024) return send(res,413,{error:'Request too large'}); }
         let job; try { job=JSON.parse(body); } catch { return send(res,400,{error:'Invalid JSON'}); }
         if (!job || typeof job.prompt !== 'string' || !job.prompt.trim()) return send(res,400,{error:'A prompt is required'});
-        const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates, inferenceProviders, ledger, pool, readSources, blueprints, kind, detect, run });
+        const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates, inferenceProviders: apis, tokenBank, ledger, pool, readSources, blueprints, kind, detect, run });
         return send(res,200,{result});
       } finally { active--; }
     } catch (e) { if (!res.headersSent) send(res,500,{error:e.message}); }
@@ -63,9 +65,11 @@ function enabled(states, id) {
   return states?.[id] !== false;
 }
 
+const processTokenBank = createDualTokenBank();
+
 export async function executeJob(job, workspace, {
   providerStates, inferenceProviders, ledger = new Ledger(), pool, readSources, blueprints,
-  kind = 'local', detect = detectClis, run = runCli,
+  tokenBank = processTokenBank, kind = 'local', detect = detectClis, run = runCli,
 } = {}) {
   const { engine, named } = job.engine === undefined
     ? engineDirective(job.prompt)
@@ -78,7 +82,7 @@ export async function executeJob(job, workspace, {
 
   const timeoutMs = job.timeoutMs ?? 120_000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3600_000) throw new Error('Invalid timeout');
-  const options = { ledger, mode: tier, engine, pool, timeoutMs: Math.min(timeoutMs, 15_000) };
+  const options = { ledger, mode: tier, engine, pool, tokenBank, timeoutMs: Math.min(timeoutMs, 15_000) };
   const cliTimeoutMs = !named && tier === 'fast' ? Math.min(timeoutMs, 30_000) : timeoutMs;
   const apis = () => (inferenceProviders ?? configuredProviders()).filter(provider => enabled(providerStates, provider.id));
   if (engine === 'inference') return (await failover(apis(), job.prompt, options)).result;
