@@ -1905,10 +1905,49 @@ svg {
 .hero .hero-thesis, .hero .hero-sub, .hero .hero-subtitle { max-width: 960px; }
 .hero-text { width: 100%; }
 .surface-card, #surfaces .tool-card { display: flex; flex-direction: column; }
-.surface-card > div:last-child, .tool-card > div:last-child {
+
+/* Connected Tools */
+.surface-card:has(> .surface-card-actions) {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.surface-card > .surface-card-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-top: auto;
+  padding-top: 14px;
 }
-.tool-code { color: #334155; font: 600 14px Inter, sans-serif; text-underline-offset: 3px; }
+.surface-card-actions > a.mkm-view,
+.surface-card-actions > a.mkm-gh-link {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.2;
+  text-decoration: none;
+  border: none;
+}
+.surface-card-actions > a.mkm-view {
+  justify-content: center;
+  padding: 8px 16px;
+  background: var(--card-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+.surface-card-actions > a.mkm-gh-link {
+  gap: 6px;
+  padding: 7px 10px;
+  background: transparent;
+  color: #333330;
+  font-weight: 500;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.surface-card-actions > a.mkm-gh-link:hover,
+.surface-card-actions > a.mkm-gh-link:focus-visible {
+  color: #111111;
+  background: #f4f4f2;
+}
