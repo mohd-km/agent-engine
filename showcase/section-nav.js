@@ -71,6 +71,14 @@
     updateActive();
   }
 
+  links.forEach(link => link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+    target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }));
   links.forEach((link, index) => link.addEventListener('click', () => setActive(index)));
   document.addEventListener('scrollend', updateActive);
   window.addEventListener('pageshow', updateActive);
