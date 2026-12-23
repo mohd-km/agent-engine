@@ -2,7 +2,7 @@ import { attachmentExcerpts, resolveContext } from './routing-context.js';
 
 const ENGINE_ALIASES = new Map([
   ['claude', 'claude'], ['claude code', 'claude'], ['claude-code', 'claude'],
-  ['codex', 'codex'], ['co-dex', 'codex'], ['co dex', 'codex'], ['code x', 'codex'],
+  ['opencode', 'opencode'], ['codex', 'codex'], ['co-dex', 'codex'], ['co dex', 'codex'], ['code x', 'codex'],
   ['gemini', 'gemini'],
   ['antigravity', 'agy'], ['anti-gravity', 'agy'], ['anti gravity', 'agy'], ['agy', 'agy'],
   ['inference', 'inference'],

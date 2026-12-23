@@ -46,8 +46,8 @@ test('Account lifecycle supports add, rename, sign-in, auto-expiry, and reactiva
 
   const added = life.add({ id: 'acct-b', displayName: 'Work Pool', provider: 'codex', family: 'code_heavy', state: 'active', ends: endsAt }, { now: t0 });
   assert.equal(added.pendingSignIn, true);
-  assert.equal(added.state, 'off');
-  assert.equal(accountState(added, t0), 'off');
+  assert.equal(added.state, 'locked');
+  assert.equal(accountState(added, t0), 'locked');
 
   const renamed = life.rename('acct-b', 'Codex Pool B');
   assert.equal(renamed.displayName, 'Codex Pool B');
@@ -60,8 +60,8 @@ test('Account lifecycle supports add, rename, sign-in, auto-expiry, and reactiva
   const expiredList = life.checkAutoExpiry(t0 + 120_000);
   assert.equal(expiredList.length, 1);
   assert.equal(expiredList[0].expired, true);
-  assert.equal(expiredList[0].state, 'off');
-  assert.equal(accountState(life.list({ now: t0 + 120_000 })[0]), 'off');
+  assert.equal(expiredList[0].state, 'locked');
+  assert.equal(accountState(life.list({ now: t0 + 120_000 })[0]), 'locked');
 
   // Reactivation requires fresh sign-in
   const reactivated = life.reactivate('acct-b', { state: 'reserve', now: t0 + 130_000 });
@@ -78,24 +78,27 @@ test('inference setup reports environment readiness without making provider requ
     [{ id: 'groq', tiers: ['fast'] }]);
 });
 
-test('OpenCode Inner Token Bank has 13 providers / 27 models and enforces quarantine and quality floors', () => {
-  const summary = summarizeInnerTokenBank();
-  assert.equal(summary.providerCount, 13);
-  assert.equal(summary.modelCount, 27);
+test('OpenCode Inner Token Bank uses the supplied catalog and enforces quarantine and quality floors', () => {
+  const catalog = {
+    groq: [{ id: 'helper', tools: true, agentic: true }],
+    opencode: [{ id: 'builder', tools: true, agentic: true, quality: 'high' }],
+  };
+  const summary = summarizeInnerTokenBank(catalog);
+  assert.equal(summary.providerCount, 5);
+  assert.equal(summary.modelCount, 2);
 
   const now = Date.now();
   const events = [
-    { model: 'groq/openai/gpt-oss-120b', ok: false, at: now - 3000 },
-    { model: 'groq/openai/gpt-oss-120b', ok: false, at: now - 2000 },
-    { model: 'groq/openai/gpt-oss-120b', ok: false, at: now - 1000 },
+    { model: 'helper', ok: false, at: now - 3000 },
+    { model: 'helper', ok: false, at: now - 2000 },
+    { model: 'helper', ok: false, at: now - 1000 },
   ];
-  const fastRoute = selectInnerTokenBankRoute({ profile: 'stateless_fast', requireTools: true, events, now });
-  assert.equal(fastRoute.scorecard['groq/openai/gpt-oss-120b'].quarantined, true);
-  assert.equal(fastRoute.candidates.includes('groq/openai/gpt-oss-120b'), false);
+  const fastRoute = selectInnerTokenBankRoute({ catalog, profile: 'stateless_fast', requireTools: true, events, now });
+  assert.equal(fastRoute.scorecard['helper'].quarantined, true);
+  assert.equal(fastRoute.candidates.includes('helper'), false);
 
-  const heavyRoute = selectInnerTokenBankRoute({ profile: 'heavy_code', requireTools: true, now });
-  assert.equal(heavyRoute.candidates.includes('ollama/qwen3:8b'), false);
-  assert.equal(heavyRoute.candidates.includes('github/openai/gpt-4o-mini'), false);
+  const heavyRoute = selectInnerTokenBankRoute({ catalog, profile: 'heavy_code', requireTools: true, now });
+  assert.deepEqual(heavyRoute.candidates, ['builder']);
 });
 
 test('Live quota headroom feed drives Level 1-4 Adaptive Swarm Ladder and auto-downgrades below 20%', () => {
@@ -126,6 +129,6 @@ test('Live quota headroom feed drives Level 1-4 Adaptive Swarm Ladder and auto-d
     headroom: computeQuotaHeadroomFeed(highAccounts),
   });
   assert.equal(snap.counts.nodes, 2);
-  assert.equal(snap.counts.inferenceProviders, 13);
+  assert.equal(snap.counts.inferenceProviders, summarizeInnerTokenBank().providerCount);
   assert.equal(snap.headroom.headroomTier, 'high');
 });

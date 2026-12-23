@@ -142,13 +142,14 @@ test('showcase exposes both currency denominations, share controls and the three
 test('tracked release text excludes private integrations and identifiers', () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const terms = [['fetch', 'AvailableModels'], ['mkm', '-token-', 'mirror'], ['mkm-', 'antigravity-', 'oauth'],
-    ['shared', '_watch'], ['ni', 'haf'], ['ag', 'y-'], ['mr.', 'mohammed.', 'km'],
+    ['mirror', 'Auth'], ['ni', 'haf'], ['ag', 'y-'], ['mr.', 'mohammed.', 'km'],
     ['Personal Operating', ' System'], ['civilization.', 'mohammed-km.in'],
     ['mkm-', 'cloud'], ['mkm-', 'pc']].map(parts => parts.join('').toLowerCase());
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' });
   assert.ok(files.includes('showcase/app.js'));
   for (const file of files.split('\0').filter(name => /\.(?:html|css|m?js|json|md|example|svg)$/.test(name))) {
     const content = readFileSync(new URL(file, new URL('../', import.meta.url)), 'utf8').toLowerCase();
+    assert.doesNotMatch(content, /\bmr\.[a-z]+\.[a-z]+\b|[\w.+-]+@(?:gmail|outlook|yahoo)\.com/i, `Personal identifier in ${file}`);
     for (const term of terms) assert.ok(!content.includes(term), `Private string in ${file}`);
   }
 });

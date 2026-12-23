@@ -1,3 +1,4 @@
+import { assertMutable, ownerLocked } from './account-policy.js';
 const PRIMARY_CLOUD_ID = 'cloud-a';
 const PRIMARY_PC_ID = 'pc-a';
 const NODE_ID = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
@@ -224,14 +225,17 @@ export function createAccountLifecycle(initialAccounts = []) {
     if (!VALID_ACCOUNT_STATES.has(targetState)) throw new Error(`Invalid state for account ${id}`);
     const expired = isAccountExpired(raw, now);
     const pendingSignIn = Boolean(raw.pendingSignIn) && !expired;
-    const effectiveState = expired || pendingSignIn ? 'off' : (targetState === 'locked' ? 'off' : targetState);
+    const effectiveState = ownerLocked(raw) || raw.subscription_status === 'dormant' || expired || pendingSignIn ? 'locked' : (targetState === 'off' ? 'locked' : targetState);
     return {
       id,
       displayName: String(raw.displayName || raw.name || id).trim(),
       provider: String(raw.provider || 'custom').toLowerCase(),
       family: raw.family || 'general',
+      owner_locked: ownerLocked(raw),
+      subscription_policy: raw.subscription_policy,
+      subscription_status: raw.subscription_status,
       state: effectiveState,
-      targetState: targetState === 'locked' ? 'off' : targetState,
+      targetState: targetState === 'off' ? 'locked' : targetState,
       pendingSignIn,
       expired,
       ends: raw.ends || null,
@@ -252,36 +256,40 @@ export function createAccountLifecycle(initialAccounts = []) {
       for (const [id, acc] of accounts.entries()) {
         const refreshed = normalize(acc, now);
         accounts.set(id, refreshed);
-        out.push(refreshed);
+        out.push({ ...refreshed });
       }
       return out;
     },
-    add({ id, displayName, provider = 'custom', family = 'general', state = 'active', ends = null } = {}, { now = Date.now() } = {}) {
+    add({ id, displayName, provider = 'custom', family = 'general', state = 'active', ends = null, ...policy } = {}, { now = Date.now() } = {}) {
       if (!id || accounts.has(id)) throw new Error(`Account id is missing or already exists: ${id}`);
+      assertMutable(policy);
       const record = normalize({
+        subscription_policy: policy.subscription_policy,
         id,
         displayName: displayName || id,
         provider,
         family,
         targetState: state,
-        state: 'off',
+        state: 'locked',
         pendingSignIn: true,
         ends,
       }, now);
       accounts.set(record.id, record);
-      return record;
+      return { ...record };
     },
     rename(id, displayName) {
       const existing = accounts.get(id);
+      assertMutable(existing);
       if (!existing) throw new Error(`Unknown account: ${id}`);
       const nextName = String(displayName || '').trim();
       if (!nextName) throw new Error('Display name cannot be empty');
       const updated = { ...existing, displayName: nextName };
       accounts.set(id, updated);
-      return updated;
+      return { ...updated };
     },
     completeSignIn(id, { now = Date.now() } = {}) {
       const existing = accounts.get(id);
+      assertMutable(existing);
       if (!existing) throw new Error(`Unknown account: ${id}`);
       if (isAccountExpired(existing, now)) {
         throw new Error(`Account ${id} is expired; reactivate with a new end date first`);
@@ -293,32 +301,35 @@ export function createAccountLifecycle(initialAccounts = []) {
         signedInAt: now,
       }, now);
       accounts.set(id, updated);
-      return updated;
+      return { ...updated };
     },
     setState(id, state, { now = Date.now() } = {}) {
       const existing = accounts.get(id);
+      assertMutable(existing);
       if (!existing) throw new Error(`Unknown account: ${id}`);
       if (isAccountExpired(existing, now)) throw new Error(`Cannot change state of expired account ${id}`);
       const updated = normalize({ ...existing, state, targetState: state }, now);
       accounts.set(id, updated);
-      return updated;
+      return { ...updated };
     },
     expire(id, { reason = 'Expired', now = Date.now() } = {}) {
       const existing = accounts.get(id);
+      assertMutable(existing);
       if (!existing) throw new Error(`Unknown account: ${id}`);
       const updated = {
         ...existing,
         expired: true,
         pendingSignIn: false,
-        state: 'off',
+        state: 'locked',
         expiredReason: reason,
         expiredAt: now,
       };
       accounts.set(id, updated);
-      return updated;
+      return { ...updated };
     },
     reactivate(id, { displayName, state = 'active', ends = null, now = Date.now() } = {}) {
       const existing = accounts.get(id);
+      assertMutable(existing);
       if (!existing) throw new Error(`Unknown account: ${id}`);
       const updated = normalize({
         ...existing,
@@ -327,26 +338,26 @@ export function createAccountLifecycle(initialAccounts = []) {
         expiredReason: null,
         pendingSignIn: true,
         targetState: state,
-        state: 'off',
+        state: 'locked',
         ends,
       }, now);
       accounts.set(id, updated);
-      return updated;
+      return { ...updated };
     },
     checkAutoExpiry(now = Date.now()) {
       const newlyExpired = [];
       for (const [id, acc] of accounts.entries()) {
-        if (!acc.expired && isAccountExpired(acc, now)) {
+        if (!ownerLocked(acc) && !acc.expired && isAccountExpired(acc, now)) {
           const updated = {
             ...acc,
             expired: true,
             pendingSignIn: false,
-            state: 'off',
+            state: 'locked',
             expiredReason: 'Plan end date reached',
             expiredAt: now,
           };
           accounts.set(id, updated);
-          newlyExpired.push(updated);
+          newlyExpired.push({ ...updated });
         }
       }
       return newlyExpired;

@@ -13,7 +13,8 @@ export function effectiveCost({ monthly = 0, currency = 'USD', share = 100 } = {
 }
 
 export function countsTowardTotal(item) {
-  return countedStates.has(item.state) && !item.expired && !item.pendingSignIn && !item.retired;
+  return !item.owner_locked && item.subscription_policy !== 'owner_locked' &&
+    item.subscription_status !== 'dormant' && countedStates.has(item.state) && !item.expired && !item.pendingSignIn && !item.retired;
 }
 
 export function totalCost(items) {

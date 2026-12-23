@@ -9,9 +9,9 @@ const nodes = [
 ];
 const agents = [
   { id: 'cloud-a:codex', name: 'Codex', node: 'cloud-a', state: 'active', cost: cost(20, 50) },
-  { id: 'cloud-a:claude', name: 'Claude', node: 'cloud-a', state: 'reserve', cost: cost(0) },
+  { id: 'cloud-a:claude', name: 'Claude', node: 'cloud-a', state: 'reserve', subscription_policy: 'shared_watch', cost: cost(0) },
   { id: 'pc-a:codex', name: 'Codex', node: 'pc-a', state: 'active', cost: cost(0) },
-  { id: 'pc-a:gemini', name: 'Gemini', node: 'pc-a', state: 'pending_sign_in', cost: cost(20) },
+  { id: 'pc-a:gemini', name: 'Gemini', node: 'pc-a', state: 'locked', subscription_policy: 'owner_locked', cost: cost(20) },
 ];
 const demoNow = Date.UTC(2030, 0, 1);
 const gatewayCredit = { tokens: 200, expiresAt: Date.UTC(2030, 1, 1) };
@@ -447,7 +447,14 @@ function renderSections() {
       edit.type = 'button';
       edit.setAttribute('aria-label', `Edit ${nameOf(item)}`);
       edit.addEventListener('click', () => setup(kind, item.id, edit));
-      actions.append(edit);
+      if (item.subscription_policy) {
+        badge.textContent = item.subscription_policy;
+        badge.classList.add('policy-badge');
+        description = item.subscription_policy === 'owner_locked'
+          ? 'Locked by the owner. No checks, edits or routing.'
+          : 'Reserve seat. A daily status check uses zero tokens.';
+      }
+      if (item.subscription_policy !== 'owner_locked') actions.append(edit);
       card.append(title, element('p', description, 'tb-card-meta'), actions);
       return card;
     });
@@ -479,6 +486,7 @@ function runBankDemo(prompts) {
     if (!gateway) return `${plan.tier} · No eligible model`;
     const settle = demoBank.reserve(gateway, 100);
     settle(100);
+    demoBank.recordTier(role, gateway);
     return `${plan.tier} · ${gateway.name} · ${gateway[role]}`;
   });
   byId('bank-result').textContent = routes.join(' | ');
@@ -611,6 +619,7 @@ function dispatchTask() {
           }
           const used = demoBank.reserve(gateway, 100);
           used(100);
+          demoBank.recordTier(bankRole, gateway);
           trace.push(`${gateway.name} · ${gateway[bankRole]} · simulated response on ${node.id}.`);
           results.push({ name: gateway.name, node: node.id });
           break;

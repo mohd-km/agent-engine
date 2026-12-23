@@ -21,7 +21,7 @@ Setup detects installed tools and asks where you want tasks to run. It writes `.
 ## The four routing gates
 
 1. **Tier.** Short lookups and simple transformations use Fast. Analysis and work with dependent steps use Think. Add background with repeatable `--context` flags.
-2. **Engine.** Name Claude Code, Codex, Gemini or Antigravity to pin the engine. Auto prefers an available CLI suited to the task. Use `--capability code_heavy|visual_ui|long_doc|general` to choose a capability explicitly. `--engine default-order` keeps the configured `CLI_CMD` and the detected tools in their existing order.
+2. **Engine.** Name Claude Code, Codex, Gemini, OpenCode or Antigravity to pin the engine. Auto prefers an available CLI suited to the task. Use `--capability code_heavy|visual_ui|long_doc|general` to choose a capability explicitly. `--engine default-order` keeps the configured `CLI_CMD` and the detected tools in their existing order.
 3. **Machine.** Auto prefers a cloud worker for portable tasks. Work that requires your PC browser, local desktop or home IP stays on the PC. Pin a task with `--node pc`, `--node cloud` or a configured node ID.
 4. **Capacity.** Before dispatch, the scheduler checks capabilities, free memory, workspace disk and open slots. The worker checks its slots again when the request arrives.
 
@@ -43,7 +43,7 @@ Library callers can pass `attachments: [{ path, name, type }]` and `attachmentRo
 
 ### CLI and inference routing
 
-Keep one vendor CLI login per machine. An explicit CLI request only runs that CLI. Use `--engine inference` or `Engine: inference.` for configured inference APIs only. Auto Fast tries eligible local CLIs, then the configured APIs in stable order. Auto Think uses coding CLIs. Empty or malformed API replies and timeouts allow the next eligible provider to run.
+Keep one vendor CLI login per machine. An explicit CLI request only runs that CLI. Use `--engine inference` or `Engine: inference.` for configured inference APIs only. Auto Fast tries eligible local CLIs, then eligible APIs in the Fast bank. Auto Think uses coding CLIs. Empty or malformed API replies and timeouts allow the next eligible provider to run.
 
 Set `SHARED_QUOTA_FILE` on workers to share independent API-provider cooldowns through a filesystem with exclusive creation and atomic rename. The ledger honors a valid `Retry-After` on rate limits or overloads and otherwise holds that API for a minute. CLI sign-in and rate-limit holds stay on the executing machine.
 
@@ -152,13 +152,13 @@ node src/cli.js provision codex --blueprints blueprints.example.json --apply --s
 
 Set `WORKER_KIND=pc` for a remote desktop worker. Cloud workers default to `cloud`. For cloud provisioning set `WORKER_KIND=cloud` or pass `--node cloud`. Set `AGENT_BLUEPRINTS` to the same trusted local blueprint file on the scheduler and workers to override their defaults.
 
-**Inference.** Configure official API credentials in the worker environment. Supported gateway prefixes are `OPENROUTER`, `AI_GATEWAY` (Vercel AI Gateway), `GROQ`, `SAMBANOVA`, `OPENAI_COMPATIBLE` and `CLOUD_NODE`. Each uses `_API_KEY` and optionally `_FAST_MODEL`, `_THINK_MODEL` and `_BASE_URL`. Custom and cloud node endpoints require `_BASE_URL` pointing to an OpenAI-compatible API such as `https://gateway.example/v1`. Native OpenAI Responses, Anthropic and Gemini are also supported. For Ollama, set `OLLAMA_URL` or `OLLAMA_DISCOVER_MODELS=1` to discover local models, including Qwen, via `/api/tags`. Existing `OLLAMA_MODEL` and `OLLAMA_THINK_MODEL` pins still work.
+**Inference.** Configure official API credentials in the worker environment. Supported gateway prefixes are `OPENROUTER`, `AI_GATEWAY` (Vercel AI Gateway), `GROQ`, `SAMBANOVA`, `OPENAI_COMPATIBLE` and `CLOUD_NODE`. Each uses `_API_KEY` and optionally `_FAST_MODEL`, `_THINK_MODEL` and `_BASE_URL`. Custom and cloud node endpoints require `_BASE_URL` pointing to an OpenAI-compatible API such as `https://gateway.example/v1`. Native OpenAI Responses supports catalog discovery. Supply explicit role pins for Anthropic and Gemini. Set the Cloudflare Workers AI base URL with `CLOUDFLARE_AI_BASE_URL`. Its credential prefix is `CLOUDFLARE_AI`. NVIDIA NIM uses `NVIDIA`. For Ollama, set `OLLAMA_URL` or `OLLAMA_DISCOVER_MODELS=1` to discover local models, including Qwen, via `/api/tags`. Existing `OLLAMA_MODEL` and `OLLAMA_THINK_MODEL` pins still work.
 
 ### Fast and Think Token Banks
 
 Auto mode keeps bounded reads and transformations on Fast and selects Think for more involved work. An explicit mode remains available. The API banks rotate independently across eligible providers, including when a worker handles simultaneous jobs. The Fast bank never borrows a Think model to answer a simple request. A rate limit cools down that provider's role family, leaving its other role available. A rejected API key cools down both roles.
 
-A gateway with no model pins discovers text-capable models through its official `/models` endpoint. Set `_DISCOVER_MODELS=1` to discover an unpinned role, or `0` to disable discovery. Explicit model IDs take precedence. Discovered model selection uses catalog metadata and model labels, favoring lower advertised token prices within each role. The catalog is cached for 15 minutes per worker, with the last successful list available if a refresh fails.
+A gateway with no model pins discovers text-capable models through its official `/models` endpoint. Set `_DISCOVER_MODELS=1` to discover an unpinned role, or `0` to disable discovery. Explicit model IDs take precedence. Catalog metadata and optional local measurements determine each role. The catalog is cached for 15 minutes per worker, with the last successful list available if a refresh fails.
 
 Give a gateway a monthly grant by setting `<PREFIX>_FREE_CREDIT_TOKENS` to the remaining tokens and `<PREFIX>_FREE_CREDIT_EXPIRES_AT` to a UTC timestamp such as `2030-02-01T00:00:00Z`. The two banks use a shared grant balance when they use the same gateway and prioritize the soonest expiry with enough estimated headroom. The worker reserves an estimate before dispatch, reconciles it with reported usage when available, and rotates among equally eligible gateways. Refresh the grant at the start of each month. The balance is process-local, so account for usage across workers and restarts when setting it. Provider billing and spending limits remain authoritative.
 
@@ -169,6 +169,23 @@ node src/cli.js run --engine inference --mode fast "Summarize this release in tw
 ```
 
 The standalone Inner Token Bank and Adaptive Swarm helpers remain available to [Agent Council](https://council.mohammed-km.in) integrations. Their sample telemetry is separate from CLI selection and gateway cooldowns.
+
+### How routing decisions work
+
+The Dual Token Bank uses two concentric round-robin rings. Each ring has its own cursor over the ordered provider IDs in `frontier_pool`. Workers sharing a quota ledger lock that bank briefly at admission and record the winning provider on completion. Active seats take priority over reserve seats, even when a reserve seat has expiring credits.
+
+- **Model selection.** `selectCatalogModels` builds a Pareto frontier from quality, latency and price. A model falls off the frontier if another matches or beats every measure and improves at least one. Supply numeric `quality`, `latencyMs`, `generation` and `flagship` metadata where available. A strictly newer flagship can lead Think unless its observed median token use exceeds 1.5 times the standard baseline. Same-generation premium tiers stay out. Pass measurements as `telemetry[modelId].medianBurnTokens`. No model names are built into the selector.
+- **Quota.** `quotaFamily(provider, model, catalog)` resolves model bases from catalog roles and ordered aliases. A shared family can cover multiple roles. Optional automatic Think promotion requires at least 40% remaining in an exact, unheld active Think family. Explicit Fast and Think choices take precedence.
+- **Quality.** Run `agent-mesh token-bank --spec catalog.json` with a local object mapping provider IDs to model arrays. Mark each tool-capable model with `tools: true` and `agentic: true`. OpenCode runs in the selected workspace. Stateless helpers stay outside agentic chains. Pass local events to `scoreInnerTokenBankTelemetry` and supply the resulting scorecard to the router. A clean first-pass rate below 85% excludes a route. The Cloudflare Workers AI adapter normalizes null tool-call content in supplied history. NVIDIA NIM JSON mode requests a JSON object and disables thinking.
+- **Accounts.** The three states are `active`, `reserve` and `locked`. The legacy input `off` maps to `locked`. Set `AGENT_ACCOUNTS` to a trusted local JSON array of records keyed by provider ID or `cli:<name>`. Either `owner_locked: true` or `subscription_policy: "owner_locked"` blocks checks, changes, provisioning and routing. Profile updates require both harness and subject to match.
+
+For a zero-token daily check, schedule the following command against a local account file and a local status snapshot.
+
+```sh
+agent-mesh --shared-watch accounts.json --spec observations.json
+```
+
+Only records with `subscription_policy: "shared_watch"` participate. Use a snapshot keyed by account ID with a current `at` timestamp in Unix milliseconds and a `status` of `expired` or `renewed`. The hook processes each seat once per UTC day. Expiry locks it with `subscription_status: "dormant"`. Renewal needs `verified: true` and a new future end date if the seat had an expiry. A reserve seat returns to reserve. The command reads no login data and makes no network calls.
 
 ## Ecosystem
 
