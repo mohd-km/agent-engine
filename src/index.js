@@ -16,6 +16,11 @@ import { cliName, detectClis } from './cli-runner.js';
 export { checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes };
 export { ensureSkills, installTool, probeAccount, validateBlueprints, wireLocal } from './harness-provision.js';
 import { classifyTier } from './auto-router.js';
+import { configuredCredit } from './dual-token-bank.js';
+import { gatewayCatalog, quotaFamily } from './model-catalog.js';
+
+export { createDualTokenBank } from './dual-token-bank.js';
+export { gatewayCatalog, quotaFamily, selectCatalogModels } from './model-catalog.js';
 
 export { planBatch };
 export { classifyCapability, classifyIntent, classifyLane, classifyTier, engineDirective, nodeDirective, resolveIntent } from './auto-router.js';
@@ -131,34 +136,54 @@ export async function preferCapability(providers, capability, { tier, recipe, av
   return providers;
 }
 
-export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto', pool, timeoutMs } = {}) {
+export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto', pool, timeoutMs, tokenBank } = {}) {
   const tier = route(task, mode);
   const errors = [];
   const tried = new Set();
   let ordered = orderProviders(providers, { engine });
   if (engine === 'auto' || !engine) ordered = await preferCapability(ordered, capability, { tier, recipe, available: id => ledger.available(id) });
-  for (const provider of ordered) {
+  const estimatedTokens = Buffer.byteLength(task) + (tier === 'fast' ? 512 : 2048);
+  while (ordered.length) {
+    let provider = ordered.shift();
+    const managed = tokenBank && engine !== 'default-order' && provider.type === 'api';
+    let settle;
+    if (managed) {
+      const state = accountState(provider);
+      const candidates = [provider, ...ordered.filter(other => other.type === 'api' && accountState(other) === state)];
+      const eligible = await Promise.all(candidates.map(async candidate =>
+        !tried.has(candidate.id) && await ledger.available(quotaFamily(candidate, tier)) &&
+        await ledger.available(candidate.id) && candidate));
+      provider = tokenBank.order(eligible.filter(Boolean), tier, estimatedTokens)[0];
+      if (!provider) {
+        ordered = ordered.filter(other => !candidates.includes(other));
+        continue;
+      }
+      ordered = [candidates[0], ...ordered].filter(other => other.id !== provider.id);
+      settle = tokenBank.reserve(provider, estimatedTokens);
+    }
     if (tried.has(provider.id) || (provider.tiers && !provider.tiers.includes(tier))) continue;
     tried.add(provider.id);
-    if (!await ledger.available(provider.id)) {
+    const quota = managed ? quotaFamily(provider, tier) : provider.id;
+    if (!managed && !await ledger.available(quota)) {
       errors.push(new Error(provider.id + ': cooldown or local sign-in hold'));
       continue;
     }
     try {
-      if (provider.requiresRecipe && !recipe) throw new Error('Missing recipe');
+      if (provider.requiresRecipe && !recipe) throw Object.assign(new Error('Missing recipe'), { noUsage: true });
       const result = pool
-        ? await pool.run(provider.id, provider.openWorker?.bind(provider), provider.run.bind(provider), task, tier, { recipe, timeoutMs })
-        : await provider.run(task, tier, { recipe, timeoutMs });
+        ? await pool.run(provider.id, provider.openWorker?.bind(provider), provider.run.bind(provider), task, tier, { recipe, timeoutMs, onUsage: settle })
+        : await provider.run(task, tier, { recipe, timeoutMs, onUsage: settle });
       if (result == null || typeof result === 'string' && !result.trim()) {
         throw new Error('Empty reply');
       }
       return { provider: provider.id, result };
     } catch (error) {
+      if (error.noUsage) settle?.(0);
       if (error.code === 'WORKER_DISPATCH_UNCERTAIN') throw error;
       errors.push(new Error(provider.id + ': ' + error.message, { cause: error }));
       if ([429, 503, 529].includes(error.status) || error.code === 'RATE_LIMITED') {
         if (provider.type === 'cli') ledger.signInRequired(provider.id, error.retryAfterMs);
-        else await ledger.cooldown(provider.id, error.retryAfterMs ?? 60_000);
+        else await ledger.cooldown(quota, error.retryAfterMs ?? 60_000);
       } else if (error.status === 401 || error.code === 'SIGN_IN_REQUIRED') {
         if (provider.type === 'api') await ledger.cooldown(provider.id, 60_000);
         else ledger.signInRequired(provider.id);
@@ -340,6 +365,8 @@ const compatibleUrls = new Map([
   ['groq', 'https://api.groq.com/openai/v1'],
   ['sambanova', 'https://api.sambanova.ai/v1'],
   ['openai-compatible', null],
+  ['cloud-node', null],
+  ['vercel-gateway', 'https://ai-gateway.vercel.sh/v1'],
 ]);
 
 function retryAfterMs(value, now = Date.now()) {
@@ -357,18 +384,33 @@ function readText(items) {
   return items?.filter(item => typeof item?.text === 'string').map(item => item.text).join('');
 }
 
-export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, baseUrl, fetcher = globalThis.fetch, timeoutMs = 120_000 }) {
-  const tiers = [fastModel && 'fast', thinkModel && 'think'].filter(Boolean);
+export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, baseUrl, discover = false,
+  freeCredit, quotaFamilies, fetcher = globalThis.fetch, timeoutMs = 120_000 }) {
+  const models = { fast: fastModel, think: thinkModel };
+  const ollama = id === 'ollama';
+  const base = baseUrl || compatibleUrls.get(id) || (ollama && 'http://127.0.0.1:11434/api/generate');
+  const ollamaRoot = ollama && base.replace(/\/+$/, '').replace(/\/api\/(?:generate|chat|tags)$/, '');
+  const catalogUrl = base && (ollama ? ollamaRoot + '/api/tags' : base.replace(/\/+$/, '') + '/models');
+  const canDiscover = Boolean(discover && catalogUrl);
+  let catalog;
+  const tiers = ['fast', 'think'].filter(role => models[role] || canDiscover);
   return {
-    id: accountId, tiers, type: 'api', families: { fast: fastModel, think: thinkModel },
-    async run(prompt, tier, { timeoutMs: requestTimeout } = {}) {
-      const model = tier === 'think' ? thinkModel : fastModel;
-      if (!model) throw new Error('No model configured for this tier');
+    id: accountId, tiers, type: 'api', families: models, freeCredit, quotaFamilies,
+    async run(prompt, tier, { timeoutMs: requestTimeout, onUsage } = {}) {
+      let model = models[tier];
+      if (!model && canDiscover) {
+        try {
+          catalog ??= gatewayCatalog({ url: catalogUrl, key, ollama, fetcher });
+          model = (await catalog())[tier];
+        } catch (error) {
+          throw Object.assign(error, { noUsage: true });
+        }
+      }
+      if (!model) throw Object.assign(new Error('No model available for this tier'), { noUsage: true });
       const headers = { 'content-type': 'application/json' };
       const messages = [{ role: 'user', content: prompt }];
       let url, body, read;
       if (compatibleUrls.has(id)) {
-        const base = baseUrl || compatibleUrls.get(id);
         if (!base) throw new Error('Missing OpenAI-compatible base URL');
         url = base.replace(/\/+$/, '') + '/chat/completions';
         headers.authorization = `Bearer ${key}`;
@@ -393,7 +435,7 @@ export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, ba
         body = { contents: [{ parts: [{ text: prompt }] }] };
         read = data => readText(data.candidates?.[0]?.content?.parts);
       } else if (id === 'ollama') {
-        url = baseUrl || 'http://127.0.0.1:11434/api/generate';
+        url = ollamaRoot + '/api/generate';
         body = { model, prompt, stream: false };
         read = data => data.response;
       } else {
@@ -407,7 +449,8 @@ export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, ba
         body: JSON.stringify(body), signal: AbortSignal.timeout(requestTimeout ?? timeoutMs) });
       if (!response.ok) {
         throw Object.assign(new Error(`HTTP ${response.status}`), {
-          status: response.status, retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
+          status: response.status, noUsage: [400, 401, 403, 404, 429].includes(response.status),
+          retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
         });
       }
       let data;
@@ -420,6 +463,11 @@ export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, ba
       if (data && typeof data === 'object' && !data.error) {
         try { reply = read(data); } catch { /* Invalid provider response shape. */ }
       }
+      const usage = data?.usage;
+      const usedTokens = usage?.total_tokens ?? (ollama
+        ? data?.prompt_eval_count + data?.eval_count
+        : usage?.input_tokens + usage?.output_tokens);
+      if (Number.isSafeInteger(usedTokens) && usedTokens >= 0) onUsage?.(usedTokens);
       if (typeof reply !== 'string' || !reply.trim()) throw new Error('Empty or malformed inference reply');
       return reply;
     },
@@ -454,27 +502,34 @@ export function remoteNode({ id, kind = 'cloud', tags = [], concurrency = 1, url
     },
   };
 }
-export function configuredProviders(env = process.env) {
+export function configuredProviders(env = process.env, { fetcher = globalThis.fetch } = {}) {
   const providers = [
     ['openai', 'OPENAI', 'gpt-4.1-mini', 'gpt-4.1'],
     ['anthropic', 'ANTHROPIC', 'claude-haiku-4-5', 'claude-sonnet-4-5'],
     ['gemini', 'GEMINI', 'gemini-2.5-flash', 'gemini-2.5-pro'],
     ['openrouter', 'OPENROUTER'],
+    ['vercel-gateway', 'AI_GATEWAY'],
     ['groq', 'GROQ'],
     ['sambanova', 'SAMBANOVA'],
     ['openai-compatible', 'OPENAI_COMPATIBLE'],
+    ['cloud-node', 'CLOUD_NODE'],
   ].flatMap(([id, prefix, fast, think]) => {
     const key = env[`${prefix}_API_KEY`]?.trim();
     const fastModel = env[`${prefix}_FAST_MODEL`]?.trim() || fast;
     const thinkModel = env[`${prefix}_THINK_MODEL`]?.trim() || think;
     const baseUrl = env[`${prefix}_BASE_URL`]?.trim();
-    return key && (fastModel || thinkModel) && (id !== 'openai-compatible' || baseUrl)
-      ? [apiProvider({ id, key, fastModel, thinkModel, baseUrl })]
-      : [];
+    if (!key || (['openai-compatible', 'cloud-node'].includes(id) && !baseUrl) ||
+        (!fastModel && !thinkModel && env[`${prefix}_DISCOVER_MODELS`] === '0')) return [];
+    return [apiProvider({ id, key, fastModel, thinkModel, baseUrl, fetcher,
+      discover: compatibleUrls.has(id) && (env[`${prefix}_DISCOVER_MODELS`] === '1' ||
+        (!fastModel && !thinkModel && env[`${prefix}_DISCOVER_MODELS`] !== '0')),
+      freeCredit: configuredCredit(env, prefix),
+    })];
   });
-  if (env.OLLAMA_MODEL) {
+  if (env.OLLAMA_MODEL || env.OLLAMA_URL || env.OLLAMA_DISCOVER_MODELS === '1') {
     providers.push(apiProvider({ id: 'ollama', fastModel: env.OLLAMA_MODEL,
-      thinkModel: env.OLLAMA_THINK_MODEL || env.OLLAMA_MODEL, baseUrl: env.OLLAMA_URL }));
+      thinkModel: env.OLLAMA_THINK_MODEL ?? env.OLLAMA_MODEL, baseUrl: env.OLLAMA_URL, fetcher,
+      discover: env.OLLAMA_DISCOVER_MODELS === '1' || (!env.OLLAMA_MODEL && env.OLLAMA_DISCOVER_MODELS !== '0') }));
   }
   return providers;
 }

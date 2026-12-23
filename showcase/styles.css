@@ -1876,3 +1876,20 @@ svg {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.section-cost-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  text-align: left;
+}
+.section-cost-bar[aria-expanded="true"] { border-color: currentColor; }
+.cost-fields > [hidden] { display: none; }
+.cost-fields input[type="checkbox"] { width: auto; justify-self: start; }
+.bank-grid { margin-top: 12px; }
+.bank-grid h4 { margin: 0; font-family: var(--mkm-serif); }
+.bank-grid button { align-self: flex-start; margin-top: auto; }
+#bank-result { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+#bank-result:empty { display: none; }

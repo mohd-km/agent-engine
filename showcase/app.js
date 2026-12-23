@@ -1,4 +1,5 @@
 import { countsTowardTotal, effectiveCost, totalCost } from './engine-cost.js';
+import { createDualTokenBank } from './dual-token-bank.js';
 
 const byId = id => document.getElementById(id);
 const cost = (monthly, share = 100) => ({ monthly, currency: 'USD', share });
@@ -12,19 +13,23 @@ const agents = [
   { id: 'pc-a:codex', name: 'Codex', node: 'pc-a', state: 'active', cost: cost(0) },
   { id: 'pc-a:gemini', name: 'Gemini', node: 'pc-a', state: 'pending_sign_in', cost: cost(20) },
 ];
+const demoNow = Date.UTC(2030, 0, 1);
+const gatewayCredit = { tokens: 200, expiresAt: Date.UTC(2030, 1, 1) };
 const gateways = [
-  { id: 'openrouter', name: 'OpenRouter', state: 'active', fast: 'example-fast', think: 'example-think', cost: cost(4) },
-  { id: 'groq', name: 'Groq', state: 'reserve', fast: 'example-fast', think: '', cost: cost(0) },
+  { id: 'openrouter', name: 'OpenRouter', state: 'active', fast: 'sample/quick', think: 'sample/reason', cost: cost(4) },
+  { id: 'vercel', name: 'Vercel AI Gateway', state: 'active', fast: 'sample/flash', think: 'sample/think', cost: cost(0), freeCredit: gatewayCredit },
+  { id: 'groq', name: 'Groq', state: 'active', fast: 'sample/instant', think: '', cost: cost(0) },
+  { id: 'ollama', name: 'Local Ollama', state: 'active', fast: '', think: 'sample-qwen-coder', cost: cost(0) },
 ];
 
 const cliNames = ['Codex', 'Claude', 'Gemini'];
-const gatewayNames = ['OpenRouter', 'Groq', 'SambaNova', 'OpenAI-compatible'];
-const gatewayOrder = new Map(gatewayNames.map((name, index) => [name, index]));
+const gatewayNames = ['OpenRouter', 'Vercel AI Gateway', 'Groq', 'SambaNova', 'Local Ollama', 'OpenAI-compatible'];
 const sections = {
+  inference: { label: 'Inference APIs', items: gateways, grid: 'token-bank-grid' },
   nodes: { label: 'Compute Nodes', items: nodes, grid: 'nodes-grid' },
   agents: { label: 'Agents', items: agents, grid: 'account-policy-grid' },
-  inference: { label: 'Inference APIs', items: gateways, grid: 'token-bank-grid' },
 };
+let demoBank = createDualTokenBank({ now: () => demoNow });
 const nameOf = item => item.node ? `${item.name} · ${item.node}` : item.name ?? item.id;
 const stateOf = item => item.state.replaceAll('_', ' ');
 const formatCost = ({ inr, usd }) => `₹${inr.toLocaleString('en-IN')} / $${usd.toLocaleString('en-US')}`;
@@ -452,7 +457,43 @@ function renderSections() {
   byId('console-status-text').textContent = `${nodes.filter(node => node.state === 'online' &&
     !(node.kind === 'local' && pcOfflineToggle.checked)).length} nodes online`;
   renderCostTotals();
+  renderBankModels();
 }
+
+function eligibleGateways(role) {
+  return gateways.filter(gateway => countsTowardTotal(gateway) && gateway[role]);
+}
+
+function renderBankModels() {
+  for (const role of ['fast', 'think']) {
+    const models = eligibleGateways(role).map(gateway => `${gateway.name} · ${gateway[role]}`);
+    byId(`${role}-bank-models`).textContent = models.join(' / ') || 'No eligible models';
+  }
+}
+
+function runBankDemo(prompts) {
+  const routes = prompts.map(prompt => {
+    const plan = classifyPrompt(prompt);
+    const role = plan.tier.toLowerCase();
+    const [gateway] = demoBank.order(eligibleGateways(role), role, 100);
+    if (!gateway) return `${plan.tier} · No eligible model`;
+    const settle = demoBank.reserve(gateway, 100);
+    settle(100);
+    return `${plan.tier} · ${gateway.name} · ${gateway[role]}`;
+  });
+  byId('bank-result').textContent = routes.join(' | ');
+}
+
+const fastBankPrompt = 'Summarize this release changelog into five bullets.';
+const thinkBankPrompt = 'Design a migration plan and then verify the rollback strategy.';
+for (const button of document.querySelectorAll('[data-bank]')) {
+  button.addEventListener('click', () => runBankDemo([button.dataset.bank === 'fast' ? fastBankPrompt : thinkBankPrompt]));
+}
+byId('try-bank-batch').addEventListener('click', () => runBankDemo(Array(4).fill(fastBankPrompt)));
+byId('reset-banks').addEventListener('click', () => {
+  demoBank = createDualTokenBank({ now: () => demoNow });
+  byId('bank-result').textContent = 'Demo credits restored.';
+});
 
 function renderCostRows(kind) {
   const rows = sections[kind].items.map(item => {
@@ -462,16 +503,23 @@ function renderCostRows(kind) {
     heading.append(element('strong', nameOf(item), 'account-name'), total);
     const fields = element('div', undefined, 'cost-fields');
     const price = input('monthly', item.cost.monthly, { type: 'number', min: 0, max: 10000000, step: 'any' });
-    const currency = select('currency', item.cost.currency, [['USD', 'USD'], ['INR', 'INR']]);
-    const share = input('share', item.cost.share, { type: 'number', min: 0, max: 100, step: 'any', required: false });
-    fields.append(control('Monthly amount', price), control('Currency', currency), control('My share (%)', share));
+    const currency = select('currency', item.cost.currency, [['INR', '₹'], ['USD', '$']]);
+    const shared = input('shared', '', { type: 'checkbox', required: false });
+    shared.checked = item.cost.shared ?? item.cost.share !== 100;
+    const share = input('share', item.cost.share, { type: 'number', min: 0, max: 100, step: 'any' });
+    const shareField = control('Share %', share);
+    shareField.hidden = !shared.checked;
+    fields.append(control('Monthly amount', price), control('Cost currency', currency),
+      control('Shared account', shared), shareField);
     const refresh = () => {
       const shown = formatCost(effectiveCost(item.cost));
       total.textContent = countsTowardTotal(item) ? shown : `${shown} · excluded`;
     };
     fields.addEventListener('input', () => {
-      if (!price.validity.valid || !share.validity.valid) return;
-      item.cost = { monthly: price.valueAsNumber, currency: currency.value, share: share.value ? share.valueAsNumber : 100 };
+      shareField.hidden = !shared.checked;
+      if (!price.validity.valid || (shared.checked && !share.validity.valid)) return;
+      item.cost = { monthly: price.valueAsNumber, currency: currency.value, shared: shared.checked,
+        share: shared.checked ? share.valueAsNumber : 100 };
       refresh();
       renderCostTotals();
     });
@@ -496,6 +544,7 @@ function renderCostTotals() {
   for (const [kind, section] of Object.entries(sections)) {
     const amount = formatCost(totalCost(section.items));
     byId(`${kind}-cost`).querySelector('.section-cost-total').textContent = `Monthly subtotal ${amount}`;
+    document.querySelector(`[aria-controls="${kind}-cost"] .cost-bar-value`).textContent = amount;
     breakdown.push(element('dt', section.label), element('dd', amount));
   }
   breakdown.push(element('dt', 'Monthly total'), element('dd', combined));
@@ -530,8 +579,7 @@ function dispatchTask() {
   renderLogicInspector(plan);
   const trace = [`${plan.tier} · ${plan.tierWhy}`];
   const taskNodes = [...nodes].sort((a, b) => Number(a.kind === 'local') - Number(b.kind === 'local'));
-  const readyApis = gateways.filter(gateway => countsTowardTotal(gateway) && gateway[plan.tier.toLowerCase()])
-    .sort((a, b) => gatewayOrder.get(a.name) - gatewayOrder.get(b.name));
+  const bankRole = plan.tier.toLowerCase();
   const results = [];
   let failedApi;
   if (plan.isTier0) {
@@ -554,14 +602,16 @@ function dispatchTask() {
         const apiAllowed = plan.namedEngine === 'inference' || (!plan.namedEngine && plan.tier === 'Fast');
         const online = node.state === 'online' && !(node.kind === 'local' && pcOfflineToggle.checked);
         if (!apiAllowed || !online) continue;
-        for (const gateway of readyApis) {
+        for (const gateway of demoBank.order(eligibleGateways(bankRole), bankRole, 100)) {
           if (failedApi === gateway.id) continue;
           if (!failedApi && byId('sim-429-toggle').checked) {
             failedApi = gateway.id;
             trace.push(`${gateway.name} · simulated HTTP 429. Cooling down.`);
             continue;
           }
-          trace.push(`${gateway.name} · simulated response on ${node.id}.`);
+          const used = demoBank.reserve(gateway, 100);
+          used(100);
+          trace.push(`${gateway.name} · ${gateway[bankRole]} · simulated response on ${node.id}.`);
           results.push({ name: gateway.name, node: node.id });
           break;
         }
