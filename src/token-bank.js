@@ -102,18 +102,48 @@ export function selectInnerTokenBankRoute({
   };
 }
 
+function windowRemainingPct(win, now) {
+  if (!win || typeof win !== 'object') return null;
+  const resetMs = Number(win.resetMs) || (win.resetTime ? Date.parse(win.resetTime) : 0);
+  if (Number.isFinite(resetMs) && resetMs > 0 && resetMs <= now) return 100;
+  if (win.disabled) return 0;
+  const raw = win.remainingPct ?? win.quotaPct;
+  return Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : null;
+}
+
+/**
+ * Compute effective remaining quota percentage using min(5h, weekly) when dual-window
+ * readings are present, so a refreshed 5-hour window never masks a low or exhausted weekly limit.
+ */
+export function effectiveQuotaPct(quota, now = Date.now()) {
+  if (!quota || typeof quota !== 'object') return null;
+  if (quota.weekly || quota.fiveHour) {
+    const w = windowRemainingPct(quota.weekly, now);
+    const f = windowRemainingPct(quota.fiveHour, now);
+    if (w !== null && f !== null) return Math.min(w, f);
+    return w !== null ? w : f;
+  }
+  const resetMs = Number(quota.resetMs) || (quota.resetTime ? Date.parse(quota.resetTime) : 0);
+  if (Number.isFinite(resetMs) && resetMs > 0 && resetMs <= now) return 100;
+  const raw = quota.quotaPct ?? quota.remainingPct;
+  return Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : null;
+}
+
 /**
  * Live Quota Headroom Feed for the Level 1-4 Adaptive Swarm Ladder.
  */
 export function computeQuotaHeadroomFeed(accounts = [], { now = Date.now() } = {}) {
-  const eligible = accounts.filter(acc => {
-    if (accountState(acc, now) !== 'active' || acc.limited || acc.held || acc.cooling) return false;
-    if (acc?.provider === 'ollama' || acc?.family === 'local_open_weight') return false;
-    return Number.isFinite(acc?.quotaPct) && acc.quotaPct > 0;
-  });
+  const eligible = accounts
+    .filter(acc => {
+      if (accountState(acc, now) !== 'active' || acc.limited || acc.held || acc.cooling) return false;
+      if (acc?.provider === 'ollama' || acc?.family === 'local_open_weight') return false;
+      const pct = effectiveQuotaPct(acc, now);
+      return Number.isFinite(pct) && pct > 0;
+    })
+    .map(acc => ({ acc, pct: effectiveQuotaPct(acc, now) }));
 
   const maxPoolPct = eligible.length
-    ? Math.round(Math.max(...eligible.map(a => Number(a.quotaPct) || 0)))
+    ? Math.round(Math.max(...eligible.map(x => x.pct)))
     : 0;
   const headroomTier = maxPoolPct >= 40 ? 'high' : maxPoolPct >= 20 ? 'moderate' : 'low';
   const maxAllowedLevel = headroomTier === 'low' ? 1 : 4;
