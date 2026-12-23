@@ -1765,3 +1765,114 @@ svg {
     width: 100%;
   }
 }
+
+/* The existing console cards also hold node settings and monthly costs. */
+.cost-toolbar {
+  justify-content: flex-end;
+}
+.cost-toolbar button {
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.engine-grid,
+.surfaces-grid,
+.safeguards-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.engine-grid > :last-child:nth-child(odd),
+.safeguards-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.engine-grid .account-card p,
+.console-section-head h3,
+.engine-dialog h3,
+.engine-dialog p {
+  margin: 0;
+}
+.engine-grid .account-top,
+.cost-row .account-top {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.engine-grid .account-actions {
+  margin-top: auto;
+}
+.engine-dialog {
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  color: var(--ink);
+  z-index: 1;
+}
+.engine-dialog:not([open]),
+.cost-disclosure[hidden] {
+  display: none;
+}
+.engine-dialog::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
+.engine-dialog form,
+.setup-fields,
+.cost-disclosure,
+.cost-fields {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.engine-dialog form h3 {
+  font-family: var(--mkm-serif);
+}
+.setup-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#setup-error:empty {
+  display: none;
+}
+#setup-error {
+  color: var(--bad);
+}
+.engine-field {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+}
+.cost-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.cost-disclosure,
+#inference-panel .provider-bar {
+  margin-top: 10px;
+}
+.section-cost-total {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#total-cost-breakdown {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+#total-cost-breakdown dd {
+  margin: 0;
+  text-align: right;
+}
+#total-cost-breakdown :nth-last-child(-n + 2) {
+  font-weight: 700;
+}
+@media (max-width: 700px) {
+  .engine-grid,
+  .surfaces-grid,
+  .safeguards-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 390px) {
+  .cost-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

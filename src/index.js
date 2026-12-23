@@ -1,5 +1,5 @@
-import { accountState, rankAccounts } from './account-policy.js';
-export { accountState, rankAccounts };
+import { accountState } from './account-policy.js';
+export { accountState };
 export { WarmWorkerPool } from './warm-workers.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,6 +9,12 @@ import {spawn} from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { planBatch } from './batch-planner.js';
 
+import { checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes } from './harness-provision.js';
+import { createNodeRegistry } from './engine-layers.js';
+import { cliName, detectClis } from './cli-runner.js';
+
+export { checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes };
+export { ensureSkills, installTool, probeAccount, validateBlueprints, wireLocal } from './harness-provision.js';
 import { classifyTier } from './auto-router.js';
 
 export { planBatch };
@@ -30,15 +36,9 @@ export {
   formatPcSlot,
   isAccountExpired,
   isPrimaryNode,
+  validateNodeSpec,
 } from './engine-layers.js';
-export {
-  HARD_GATE_TYPES,
-  ONBOARD_KINDS,
-  ONBOARD_MODES,
-  ONBOARD_PROVIDERS,
-  ONBOARD_WATERFALL_STAGES,
-  createOnboardingController,
-} from './provider-onboarding.js';
+export { setupProvider } from './provider-onboarding.js';
 export {
   INNER_TOKEN_BANK_PROVIDERS,
   computeQuotaHeadroomFeed,
@@ -76,7 +76,7 @@ export async function claim(file, fn, { waitMs = 0 } = {}) {
   }
 }
 
-// Quota state lives on a shared filesystem. Sign-in failures stay in process memory.
+// API cooldowns use the shared ledger. Local CLI failures stay in process memory.
 const signInHolds = new Map();
 export class Ledger {
   constructor(file = process.env.SHARED_QUOTA_FILE || 'data/cooldowns.json', { host = os.hostname() } = {}) {
@@ -97,7 +97,8 @@ export class Ledger {
   }
 
   signInRequired(id, ms = 60_000) {
-    signInHolds.set(this.authKey(id), Date.now() + ms);
+    const duration = Number.isFinite(ms) && ms >= 0 ? ms : 60_000;
+    signInHolds.set(this.authKey(id), Date.now() + duration);
   }
 
   async cooldown(id, ms) {
@@ -130,13 +131,12 @@ export async function preferCapability(providers, capability, { tier, recipe, av
   return providers;
 }
 
-export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto', quota, family, pool } = {}) {
+export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto', pool, timeoutMs } = {}) {
   const tier = route(task, mode);
   const errors = [];
   const tried = new Set();
   let ordered = orderProviders(providers, { engine });
   if (engine === 'auto' || !engine) ordered = await preferCapability(ordered, capability, { tier, recipe, available: id => ledger.available(id) });
-  if (quota) ordered = await rankAccounts(ordered, { family, tier, quota });
   for (const provider of ordered) {
     if (tried.has(provider.id) || (provider.tiers && !provider.tiers.includes(tier))) continue;
     tried.add(provider.id);
@@ -147,9 +147,9 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
     try {
       if (provider.requiresRecipe && !recipe) throw new Error('Missing recipe');
       const result = pool
-        ? await pool.run(provider.id, provider.openWorker?.bind(provider), provider.run.bind(provider), task, tier, { recipe })
-        : await provider.run(task, tier, { recipe });
-      if (tier === 'fast' && (result == null || typeof result === 'string' && !result.trim())) {
+        ? await pool.run(provider.id, provider.openWorker?.bind(provider), provider.run.bind(provider), task, tier, { recipe, timeoutMs })
+        : await provider.run(task, tier, { recipe, timeoutMs });
+      if (result == null || typeof result === 'string' && !result.trim()) {
         throw new Error('Empty reply');
       }
       return { provider: provider.id, result };
@@ -157,9 +157,11 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
       if (error.code === 'WORKER_DISPATCH_UNCERTAIN') throw error;
       errors.push(new Error(provider.id + ': ' + error.message, { cause: error }));
       if ([429, 503, 529].includes(error.status) || error.code === 'RATE_LIMITED') {
-        await ledger.cooldown(provider.id, error.retryAfterMs ?? 60_000);
+        if (provider.type === 'cli') ledger.signInRequired(provider.id, error.retryAfterMs);
+        else await ledger.cooldown(provider.id, error.retryAfterMs ?? 60_000);
       } else if (error.status === 401 || error.code === 'SIGN_IN_REQUIRED') {
-        ledger.signInRequired(provider.id);
+        if (provider.type === 'api') await ledger.cooldown(provider.id, 60_000);
+        else ledger.signInRequired(provider.id);
       }
     }
   }
@@ -168,7 +170,8 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
 
 const isPc = node => ['local', 'pc'].includes(node.kind);
 
-export async function schedule(nodes, job, mode = 'auto', { queue, heavyLoadCap, lightLoadCap } = {}) {
+export async function schedule(nodes, job, mode = 'auto', { queue, heavyLoadCap, lightLoadCap, blueprints } = {}) {
+  const selected = job.engine && !['auto', 'default-order', 'inference'].includes(job.engine) ? job.engine : null;
   mode = mode.toLowerCase();
   const jobLane = job.lane === 'light' || job.lane === 'heavy'
     ? job.lane
@@ -202,7 +205,20 @@ export async function schedule(nodes, job, mode = 'auto', { queue, heavyLoadCap,
       ? (health.lightLoadCap ?? node.lightLoadCap ?? lightLoadCap)
       : (health.heavyLoadCap ?? node.heavyLoadCap ?? heavyLoadCap);
     const loadExceeded = Number.isFinite(health.loadAvg1m) && Number.isFinite(nodeLoadCap) && health.loadAvg1m > nodeLoadCap;
-    if (health.freeBytes < (job.ramBytes || 0) || health.running >= capacity || loadExceeded) {
+    const cliNames = health.capabilities?.clis;
+    const apiNames = health.capabilities?.providers;
+    const eligibleClis = Array.isArray(cliNames) && blueprints
+      ? cliNames.filter(name => !blueprints[name] || checkNodeEligibility(node, blueprints[name], health).eligible)
+      : null;
+    const selectedBlueprint = job.blueprint ?? (selected && blueprints?.[selected]);
+    const selectedBlocked = selectedBlueprint && !checkNodeEligibility(node, selectedBlueprint, health).eligible;
+    const requiresCli = job.engine !== 'inference' && (selected || job.mode === 'think' ||
+      Array.isArray(apiNames) && !apiNames.length);
+    const missingCli = job.engine !== 'inference' && (selected && Array.isArray(cliNames) && !cliNames.includes(selected) ||
+      !selected && requiresCli && eligibleClis && !eligibleClis.length);
+    const missingInference = job.engine === 'inference' && Array.isArray(apiNames) && !apiNames.length;
+    if (health.freeBytes < (job.ramBytes || 0) || health.running >= capacity || loadExceeded ||
+        selectedBlocked || missingCli || missingInference) {
       if (node.kind === 'cloud') cloudCapped = true;
       continue;
     }
@@ -283,7 +299,10 @@ export class Queue {
   async finish(id, token, result) { return this.change(j=>{const x=j.find(x=>x.id===id); if(!x || x.status!=='running' || x.token!==token || x.leaseUntil<=Date.now()) throw new Error('Lease lost'); Object.assign(x,{status:'done',result}); delete x.token; return x;}); }
   async reap(now=Date.now()) { return this.change(j=>{const reaped=[]; for(const x of j) if(x.status==='running' && x.leaseUntil<=now) { x.handover={previousNode:x.node,attempt:x.attempt,payload:x.payload,reason:'lease expired'}; x.status='pending'; delete x.token; reaped.push(x.id); } return reaped;}); }
 }
-export function localNode({ id = 'local', tags = [], concurrency = 1, heavyLoadCap, lightLoadCap } = {}) {
+export function localNode({
+  id = 'pc-a', tags = [], concurrency = 1, heavyLoadCap, lightLoadCap,
+  workspace = process.env.WORKSPACE || process.cwd(),
+} = {}) {
   let running = 0;
   return {
     id, kind: 'local', tags, concurrency,
@@ -292,6 +311,11 @@ export function localNode({ id = 'local', tags = [], concurrency = 1, heavyLoadC
     health: async () => ({
       healthy: true,
       freeBytes: os.freemem(),
+      freeDiskBytes: await workspaceFreeDiskBytes(workspace),
+      capabilities: {
+        clis: (await detectClis()).map(cli => cliName(cli.name)),
+        providers: configuredProviders().map(provider => provider.id),
+      },
       running,
       loadAvg1m: os.loadavg()[0] || 0,
       ...(Number.isFinite(heavyLoadCap) && { heavyLoadCap }),
@@ -303,7 +327,7 @@ export function localNode({ id = 'local', tags = [], concurrency = 1, heavyLoadC
       }
       running++;
       try {
-        return await job.run();
+        return await job.run(workspace);
       } finally {
         running--;
       }
@@ -311,16 +335,97 @@ export function localNode({ id = 'local', tags = [], concurrency = 1, heavyLoadC
   };
 }
 export async function loadEnv(file='.env') { let text; try{text=await fs.readFile(file,'utf8');}catch(e){if(e.code==='ENOENT')return;throw e;} for(const line of text.split(/\r?\n/)){const m=line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);if(m && process.env[m[1]]===undefined) process.env[m[1]]=m[2].startsWith('"') ? JSON.parse(m[2]) : m[2].replace(/^(')(.*)\1$/,'$2');} }
-export function apiProvider({id, accountId = id, key, fastModel, thinkModel, baseUrl}) {
-  return {id: accountId, families: {fast: fastModel, think: thinkModel}, tiers: [fastModel && 'fast', thinkModel && 'think'].filter(Boolean),async run(prompt,tier){const model=tier==='think'?thinkModel:fastModel; let url,headers={'content-type':'application/json'},body;
-    if(id==='openai'){url=baseUrl||'https://api.openai.com/v1/responses';headers.authorization=`Bearer ${key}`;body={model,input:prompt};}
-    else if(id==='anthropic'){url=baseUrl||'https://api.anthropic.com/v1/messages';headers['x-api-key']=key;headers['anthropic-version']='2023-06-01';body={model,max_tokens:2048,messages:[{role:'user',content:prompt}]};}
-    else if(id==='gemini'){url=`${baseUrl||'https://generativelanguage.googleapis.com/v1beta'}/models/${encodeURIComponent(model)}:generateContent`;headers['x-goog-api-key']=key;body={contents:[{parts:[{text:prompt}]}]};}
-    else if(id==='ollama'){url=baseUrl||'http://127.0.0.1:11434/api/generate';body={model,prompt,stream:false};}
-    else throw new Error('Unsupported provider');
-    const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});if(!response.ok){const e=new Error(`HTTP ${response.status}`);e.status=response.status;const retry=response.headers.get('retry-after');if(retry){const seconds=Number(retry);e.retryAfterMs=Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retry)-Date.now());}throw e;} const data=await response.json();return id==='openai'?data.output?.flatMap(x=>x.content||[]).map(x=>x.text||'').join(''):id==='anthropic'?data.content?.map(x=>x.text||'').join(''):id==='gemini'?data.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join(''):data.response;
-  }};
+const compatibleUrls = new Map([
+  ['openrouter', 'https://openrouter.ai/api/v1'],
+  ['groq', 'https://api.groq.com/openai/v1'],
+  ['sambanova', 'https://api.sambanova.ai/v1'],
+  ['openai-compatible', null],
+]);
+
+function retryAfterMs(value, now = Date.now()) {
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) {
+    const duration = Number(value) * 1000;
+    return Number.isSafeInteger(duration) && Number.isSafeInteger(now + duration) ? duration : undefined;
+  }
+  if (!/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(value)) return undefined;
+  const stamp = Date.parse(value);
+  return Number.isFinite(stamp) && new Date(stamp).toUTCString() === value ? Math.max(0, stamp - now) : undefined;
 }
+
+function readText(items) {
+  return items?.filter(item => typeof item?.text === 'string').map(item => item.text).join('');
+}
+
+export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, baseUrl, fetcher = globalThis.fetch, timeoutMs = 120_000 }) {
+  const tiers = [fastModel && 'fast', thinkModel && 'think'].filter(Boolean);
+  return {
+    id: accountId, tiers, type: 'api', families: { fast: fastModel, think: thinkModel },
+    async run(prompt, tier, { timeoutMs: requestTimeout } = {}) {
+      const model = tier === 'think' ? thinkModel : fastModel;
+      if (!model) throw new Error('No model configured for this tier');
+      const headers = { 'content-type': 'application/json' };
+      const messages = [{ role: 'user', content: prompt }];
+      let url, body, read;
+      if (compatibleUrls.has(id)) {
+        const base = baseUrl || compatibleUrls.get(id);
+        if (!base) throw new Error('Missing OpenAI-compatible base URL');
+        url = base.replace(/\/+$/, '') + '/chat/completions';
+        headers.authorization = `Bearer ${key}`;
+        body = { model, messages, stream: false };
+        read = data => data.choices?.[0]?.message?.content;
+      } else if (id === 'openai') {
+        url = baseUrl || 'https://api.openai.com/v1/responses';
+        headers.authorization = `Bearer ${key}`;
+        body = { model, input: prompt };
+        read = data => typeof data.output_text === 'string' ? data.output_text
+          : readText(data.output?.flatMap(item => item?.content ?? []));
+      } else if (id === 'anthropic') {
+        url = baseUrl || 'https://api.anthropic.com/v1/messages';
+        headers['x-api-key'] = key;
+        headers['anthropic-version'] = '2023-06-01';
+        body = { model, max_tokens: 2048, messages };
+        read = data => readText(data.content);
+      } else if (id === 'gemini') {
+        const base = baseUrl || 'https://generativelanguage.googleapis.com/v1beta';
+        url = `${base.replace(/\/+$/, '')}/models/${encodeURIComponent(model)}:generateContent`;
+        headers['x-goog-api-key'] = key;
+        body = { contents: [{ parts: [{ text: prompt }] }] };
+        read = data => readText(data.candidates?.[0]?.content?.parts);
+      } else if (id === 'ollama') {
+        url = baseUrl || 'http://127.0.0.1:11434/api/generate';
+        body = { model, prompt, stream: false };
+        read = data => data.response;
+      } else {
+        throw new Error('Unsupported provider');
+      }
+      const endpoint = new URL(url);
+      if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+        throw new Error('Invalid inference endpoint');
+      }
+      const response = await fetcher(endpoint.href, { method: 'POST', headers, redirect: 'error',
+        body: JSON.stringify(body), signal: AbortSignal.timeout(requestTimeout ?? timeoutMs) });
+      if (!response.ok) {
+        throw Object.assign(new Error(`HTTP ${response.status}`), {
+          status: response.status, retryAfterMs: retryAfterMs(response.headers.get('retry-after')),
+        });
+      }
+      let data;
+      try { data = await response.json(); }
+      catch (error) {
+        if (error instanceof SyntaxError) throw new Error('Malformed inference JSON');
+        throw error;
+      }
+      let reply;
+      if (data && typeof data === 'object' && !data.error) {
+        try { reply = read(data); } catch { /* Invalid provider response shape. */ }
+      }
+      if (typeof reply !== 'string' || !reply.trim()) throw new Error('Empty or malformed inference reply');
+      return reply;
+    },
+  };
+}
+
 export function cliProvider({id,command,args=[]}) { return {id,run:(prompt)=>new Promise((resolve,reject)=>{const p=spawn(command,args,{stdio:['pipe','pipe','pipe'],shell:false});let out='',err='';p.stdout.on('data',x=>out+=x);p.stderr.on('data',x=>err+=x);p.on('error',reject);p.on('close',code=>code===0?resolve(out):reject(new Error(`CLI failed (${code}): ${err}`)));p.stdin.end(prompt);})}; }
 export function remoteNode({ id, kind = 'cloud', tags = [], concurrency = 1, url, token }) {
   const headers = token ? { authorization: `Bearer ${token}` } : {};
@@ -336,7 +441,8 @@ export function remoteNode({ id, kind = 'cloud', tags = [], concurrency = 1, url
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify(job),
-        signal: AbortSignal.timeout(120000),
+        signal: AbortSignal.timeout(Number.isInteger(job.timeoutMs) && job.timeoutMs <= 3600_000
+          ? Math.max(300_000, job.timeoutMs + 5000) : 300_000),
       });
       if (!response.ok) {
         const error = new Error(`Dispatch HTTP ${response.status}`);
@@ -348,5 +454,54 @@ export function remoteNode({ id, kind = 'cloud', tags = [], concurrency = 1, url
     },
   };
 }
-export function configuredProviders(env=process.env) {const result=[];for(const [id,prefix,fast,think] of [['openai','OPENAI','gpt-4.1-mini','gpt-4.1'],['anthropic','ANTHROPIC','claude-haiku-4-5','claude-sonnet-4-5'],['gemini','GEMINI','gemini-2.5-flash','gemini-2.5-pro']]) {if(env[`${prefix}_API_KEY`])result.push(apiProvider({id,key:env[`${prefix}_API_KEY`],fastModel:env[`${prefix}_FAST_MODEL`]||fast,thinkModel:env[`${prefix}_THINK_MODEL`]||think}));}if(env.OLLAMA_MODEL)result.push(apiProvider({id:'ollama',fastModel:env.OLLAMA_MODEL,thinkModel:env.OLLAMA_THINK_MODEL||env.OLLAMA_MODEL,baseUrl:env.OLLAMA_URL}));return result;}
-export async function loadNodes(file='nodes.json') { const configs=await readJson(file,[]);if(!Array.isArray(configs))throw new Error('Node configuration must be an array');return configs.map(c=>c.kind==='local'?localNode(c):remoteNode({...c,token:c.tokenEnv?process.env[c.tokenEnv]:c.token})); }
+export function configuredProviders(env = process.env) {
+  const providers = [
+    ['openai', 'OPENAI', 'gpt-4.1-mini', 'gpt-4.1'],
+    ['anthropic', 'ANTHROPIC', 'claude-haiku-4-5', 'claude-sonnet-4-5'],
+    ['gemini', 'GEMINI', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+    ['openrouter', 'OPENROUTER'],
+    ['groq', 'GROQ'],
+    ['sambanova', 'SAMBANOVA'],
+    ['openai-compatible', 'OPENAI_COMPATIBLE'],
+  ].flatMap(([id, prefix, fast, think]) => {
+    const key = env[`${prefix}_API_KEY`]?.trim();
+    const fastModel = env[`${prefix}_FAST_MODEL`]?.trim() || fast;
+    const thinkModel = env[`${prefix}_THINK_MODEL`]?.trim() || think;
+    const baseUrl = env[`${prefix}_BASE_URL`]?.trim();
+    return key && (fastModel || thinkModel) && (id !== 'openai-compatible' || baseUrl)
+      ? [apiProvider({ id, key, fastModel, thinkModel, baseUrl })]
+      : [];
+  });
+  if (env.OLLAMA_MODEL) {
+    providers.push(apiProvider({ id: 'ollama', fastModel: env.OLLAMA_MODEL,
+      thinkModel: env.OLLAMA_THINK_MODEL || env.OLLAMA_MODEL, baseUrl: env.OLLAMA_URL }));
+  }
+  return providers;
+}
+
+export async function registerNode(action, id, patch, { file = process.env.NODES_CONFIG || 'nodes.json' } = {}) {
+  if (!['add', 'edit'].includes(action)) throw new Error('Node action must be add or edit');
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || (patch.id !== undefined && patch.id !== id)) {
+    throw new Error('Node spec must be an object with the requested id');
+  }
+  return claim(path.resolve(file), async () => {
+    const registry = await loadNodeRegistry(file);
+    const node = action === 'add' ? registry.add({ ...patch, id }) : registry.edit(id, patch);
+    await atomic(file, registry.list());
+    return node;
+  }, { waitMs: 2000 });
+}
+
+async function loadNodeRegistry(file) {
+  const configs = await readJson(file, []);
+  if (!Array.isArray(configs)) throw new Error('Node configuration must be an array');
+  return createNodeRegistry(configs, { demo: false });
+}
+
+export async function loadNodes(file = process.env.NODES_CONFIG || 'nodes.json') {
+  const registry = await loadNodeRegistry(file);
+  return registry.list().map(config => {
+    const { token, tokenEnv, ...node } = config;
+    return { ...node, ...(node.kind === 'local' ? localNode(node) : remoteNode({ ...node, token: tokenEnv ? process.env[tokenEnv] : token })) };
+  });
+}

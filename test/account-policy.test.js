@@ -1,33 +1,19 @@
 import test from 'node:test';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { failover, rankAccounts, WarmWorkerPool } from '../src/index.js';
+import { accountState, failover, WarmWorkerPool } from '../src/index.js';
 import { createWorker, executeJob } from '../src/worker.js';
 
-const now = 1_000_000;
-const account = (id, state = 'Active') => ({ id, state, family: 'text' });
-const snapshot = (remainingPercent, resetAt = now + 100, observedAt = now) => ({
-  remainingPercent, resetAt, observedAt
-});
-
-test('ranks per-family quota by available percentage and soonest reset on ties', async () => {
-  const values = { later: snapshot(60, now + 200), sooner: snapshot(60), low: snapshot(14), stale: snapshot(100, now + 100, now - 60) };
-  const ranked = await rankAccounts(Object.keys(values).map(id => account(id)), {
-    now, maxAgeMs: 50, family: 'other',
-    quota: (id, family) => { assert.equal(family, 'other'); return values[id]; }
+test('off and locked providers never run, and reserve follows active providers', async () => {
+  const calls = [];
+  const entries = [['locked', 'Locked'], ['off', 'Off'], ['reserve', 'Reserve'], ['active', 'Active']];
+  const providers = entries.map(([id, state]) => ({ id, state, run() { calls.push(id); return id; } }));
+  const outcome = await failover(providers, 'hello', {
+    mode: 'fast', ledger: { available: id => id !== 'active' },
   });
-  assert.deepEqual(ranked.map(row => row.id), ['sooner', 'later', 'stale', 'low']);
-});
-
-test('off and locked accounts never run, and reserve follows active accounts', async () => {
-  const entries = [account('locked', 'Locked'), account('off', 'Off'), account('reserve', 'Reserve'), account('active')];
-  let probes = 0;
-  const outcome = await failover(entries.map(row => ({ ...row, run: () => row.id })), 'hello', {
-    mode: 'fast', engine: 'locked', ledger: { available: () => true },
-    quota: () => { probes++; return snapshot(50, Date.now() + 10000, Date.now() - 10); }
-  });
-  assert.equal(outcome.result, 'active');
-  assert.equal(probes, 2);
+  assert.equal(outcome.result, 'reserve');
+  assert.deepEqual(calls, ['reserve']);
+  assert.equal(accountState({ state: 'active', pendingSignIn: true }), 'off');
 });
 
 test('warm workers are shared, serialized, and cold fallback is limited to startup or pre-dispatch failure', async () => {
@@ -63,7 +49,8 @@ test('warm workers are shared, serialized, and cold fallback is limited to start
 test('deterministic reads finish before selecting any worker', async () => {
   const result = await executeJob({ prompt: 'sync health', mode: 'fast' }, process.cwd(), {
     readSources: { health: { status: 'ok' } },
-    fastAccounts: [{ id: 'never', run() { assert.fail('Unexpected provider call'); } }]
+    detect() { assert.fail('Unexpected CLI detection'); },
+    inferenceProviders: [{ id: 'never', run() { assert.fail('Unexpected provider call'); } }]
   });
   assert.match(result, /ok/i);
 });
@@ -71,7 +58,8 @@ test('deterministic reads finish before selecting any worker', async () => {
 test('action or mixed requests cannot enter the deterministic read path', async () => {
   const result = await executeJob({ prompt: 'show my tasks and submit the application', mode: 'fast' }, process.cwd(), {
     readSources: { tasks() { assert.fail('Read bypass should not match'); } },
-    fastAccounts: [{ id: 'fallback', run: () => 'standard route' }],
+    detect: async () => [],
+    inferenceProviders: [{ id: 'fallback', run: () => 'standard route' }],
     ledger: { available: () => true }
   });
   assert.equal(result, 'standard route');
@@ -85,7 +73,8 @@ test('authenticated HTTP requests reuse a warm worker and close it with the serv
   const server = createWorker({
     token: 'worker-fixture',
     ledger: { available: () => true },
-    fastAccounts: [{
+    detect: async () => [],
+    inferenceProviders: [{
       id: 'warm-fixture',
       openWorker() { open++; return { run: () => String(++runs), close }; },
       run() { assert.fail('Unexpected cold fallback'); }

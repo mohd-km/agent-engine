@@ -4,27 +4,30 @@ import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { runtimeOptions, isDeterministicRead } from './runtime-options.js';
-import { detectClis, runCli } from './cli-runner.js';
-import { route, engineDirective, classifyCapability, configuredProviders, failover, loadEnv, preferCapability, Ledger, resolveTier0, WarmWorkerPool } from './index.js';
+import { cliName, detectClis, runCli } from './cli-runner.js';
+import { route, engineDirective, classifyCapability, configuredProviders, failover, loadEnv, checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes, preferCapability, Ledger, resolveTier0, WarmWorkerPool } from './index.js';
 
-// Default strengths for detected coding tools. Configured accounts set their own `capabilities`.
+// Default strengths of locally installed coding tools.
 const CLI_CAPABILITIES = { claude: ['code_heavy', 'long_doc'], codex: ['code_heavy'], gemini: ['visual_ui', 'long_doc'], agy: ['visual_ui', 'long_doc'] };
 
-export function createWorker({ token = process.env.WORKER_TOKEN, workspace = process.env.WORKSPACE || process.cwd(), maxConcurrency = Number(process.env.WORKER_CONCURRENCY || 1), execute, fastAccounts, accountPolicy, ledger, quota, pool = new WarmWorkerPool(), readSources } = {}) {
+export function createWorker({ token = process.env.WORKER_TOKEN, workspace = process.env.WORKSPACE || process.cwd(), maxConcurrency = Number(process.env.WORKER_CONCURRENCY || 1), execute, providerStates, inferenceProviders, ledger, pool = new WarmWorkerPool(), readSources,
+  blueprints, kind = process.env.WORKER_KIND || 'cloud', detect = detectClis, run = runCli } = {}) {
   if (!token) throw new Error('WORKER_TOKEN is required');
   if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) throw new Error('Invalid worker concurrency');
+  if (!['cloud', 'pc', 'local'].includes(kind)) throw new Error('Invalid worker kind');
   let active = 0;
   const send = (res, status, body) => { res.writeHead(status, {'content-type':'application/json', 'cache-control':'no-store'}); res.end(JSON.stringify(body)); };
   const authorized = value => { const a = Buffer.from(value || ''), b = Buffer.from(`Bearer ${token}`); return a.length === b.length && timingSafeEqual(a,b); };
   const server = http.createServer(async (req,res) => {
     try {
       if (req.method === 'GET' && req.url === '/health') {
-        const clis = await detectClis();
+        const clis = await detect();
         const heavyLoadCap = Number(process.env.HEAVY_LOAD_CAP);
         const lightLoadCap = Number(process.env.LIGHT_LOAD_CAP);
         return send(res,200,{
           healthy:true,
           freeBytes:os.freemem(),
+          freeDiskBytes:await workspaceFreeDiskBytes(workspace),
           totalBytes:os.totalmem(),
           freeMb:Math.floor(os.freemem()/1048576),
           totalMb:Math.floor(os.totalmem()/1048576),
@@ -34,7 +37,10 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
           running:active,
           active,
           maxConcurrency,
-          capabilities:{ clis:clis.map(c=>c.name), providers:configuredProviders().map(p=>p.id) },
+          capabilities:{
+            clis:clis.map(c=>cliName(c.name)).filter(name => enabled(providerStates, 'cli:' + name)),
+            providers:(inferenceProviders ?? configuredProviders()).filter(p => enabled(providerStates, p.id)).map(p=>p.id),
+          },
         });
       }
       if (req.method !== 'POST' || req.url !== '/run') return send(res,404,{error:'Not found'});
@@ -45,7 +51,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
         let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 1024*1024) return send(res,413,{error:'Request too large'}); }
         let job; try { job=JSON.parse(body); } catch { return send(res,400,{error:'Invalid JSON'}); }
         if (!job || typeof job.prompt !== 'string' || !job.prompt.trim()) return send(res,400,{error:'A prompt is required'});
-        const result = execute ? await execute(job) : await executeJob(job, workspace, { fastAccounts, accountPolicy, ledger, quota, pool, readSources });
+        const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates, inferenceProviders, ledger, pool, readSources, blueprints, kind, detect, run });
         return send(res,200,{result});
       } finally { active--; }
     } catch (e) { if (!res.headersSent) send(res,500,{error:e.message}); }
@@ -53,48 +59,56 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
   server.once('close', () => void pool.close());
   return server;
 }
-export async function executeJob(job, workspace, { fastAccounts = [], accountPolicy = {}, ledger, quota, pool, readSources } = {}) {
+function enabled(states, id) {
+  return states?.[id] !== false;
+}
+
+export async function executeJob(job, workspace, {
+  providerStates, inferenceProviders, ledger = new Ledger(), pool, readSources, blueprints,
+  kind = 'local', detect = detectClis, run = runCli,
+} = {}) {
   const { engine, named } = job.engine === undefined
     ? engineDirective(job.prompt)
     : engineDirective('', job.engine);
   const tier = route(job.prompt, job.mode ?? 'auto');
-  if (job.mode !== 'think' && !named && !job.hasContext && isDeterministicRead(job.prompt)) {
+  if (tier === 'fast' && !named && !job.hasContext && isDeterministicRead(job.prompt)) {
     const read = await resolveTier0(job.prompt, { dataDir: path.join(workspace, 'data'), sources: readSources });
     if (read) return read.answer;
   }
+
+  const timeoutMs = job.timeoutMs ?? 120_000;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3600_000) throw new Error('Invalid timeout');
+  const options = { ledger, mode: tier, engine, pool, timeoutMs: Math.min(timeoutMs, 15_000) };
+  const cliTimeoutMs = !named && tier === 'fast' ? Math.min(timeoutMs, 30_000) : timeoutMs;
+  const apis = () => (inferenceProviders ?? configuredProviders()).filter(provider => enabled(providerStates, provider.id));
+  if (engine === 'inference') return (await failover(apis(), job.prompt, options)).result;
+
   const { capability } = classifyCapability(job.prompt, job.capability ?? 'auto');
-  const options = { workspace, timeoutMs: job.timeoutMs ?? 120000 };
-  const clis = named ? [{ name: engine }] : await detectClis();
-  const uniqueClis = clis.filter((cli, index) =>
-    clis.findIndex(candidate => candidate.executable === cli.executable) === index);
-  const accounts = uniqueClis.map(cli => {
-    const name = path.basename(cli.name).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
-    return {
-      id: 'cli:' + name,
-      family: name,
-      capabilities: CLI_CAPABILITIES[name] || [],
-      run: async prompt => (await runCli(prompt, { ...options, command: cli.name })).stdout,
-    };
+  const installed = await detect();
+  const specs = blueprints ?? await loadBlueprints();
+  const commands = new Set();
+  const names = new Set();
+  const health = { freeBytes: os.freemem(), freeDiskBytes: await workspaceFreeDiskBytes(workspace) };
+  const clis = installed.flatMap(cli => {
+    const name = cliName(cli.name);
+    const id = 'cli:' + name;
+    if ((named && name !== engine) || names.has(name) || commands.has(cli.executable) || !enabled(providerStates, id) ||
+        (specs[name] && !checkNodeEligibility({ kind }, specs[name], health).eligible)) return [];
+    names.add(name);
+    commands.add(cli.executable);
+    return [{
+      id, type: 'cli', capabilities: CLI_CAPABILITIES[name] ?? [],
+      run: async prompt => (await run(prompt, { workspace, timeoutMs: cliTimeoutMs, command: cli.name })).stdout,
+    }];
   });
 
-  const applyPolicy = provider => Object.hasOwn(accountPolicy, provider.id)
-    ? { ...provider, ...accountPolicy[provider.id], id: provider.id }
-    : provider;
-  const configured = fastAccounts.filter(account => (!named || account.engine === engine) &&
-    (tier === 'fast' || account.tiers?.includes('think')));
-  if (tier === 'think' && (configured.length || quota || Object.keys(accountPolicy).length)) {
-    return (await failover([...configured, ...accounts].map(applyPolicy), job.prompt,
-      { ledger, mode: tier, recipe: job.recipe, capability, engine, quota, pool, family: job.family })).result;
-  }
   if (tier === 'think') {
-    if (!accounts.length) throw new Error('No coding CLI available; API fallback requires mode fast');
-    const quota = ledger ?? new Ledger();
-    const preferred = await preferCapability(accounts, engine === 'auto' ? capability : 'general', { tier, available: id => quota.available(id) });
-    return (await failover(preferred.slice(0, 1), job.prompt, { ledger: quota, mode: tier })).result;
+    if (!clis.length) throw new Error('No eligible coding CLI available');
+    const preferred = named || engine === 'default-order' ? clis :
+      await preferCapability(clis, capability, { tier, available: id => ledger.available(id) });
+    return (await failover(preferred.slice(0, 1), job.prompt, options)).result;
   }
-  // API providers are the default only when no coding CLI is installed.
-  const providers = [...configured, ...(accounts.length ? accounts : configuredProviders())].map(applyPolicy);
-  return (await failover(providers, job.prompt, { ledger, mode: tier, recipe: job.recipe, capability, engine, quota, pool, family: job.family })).result;
+  return (await failover(named ? clis : [...clis, ...apis()], job.prompt, { ...options, capability })).result;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await loadEnv();

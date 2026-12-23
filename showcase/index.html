@@ -7,15 +7,15 @@
     <title>Multi-Node Agent Engine | Mohammed KM</title>
     <meta
       name="description"
-      content="Multi-Node Agent Engine: 3-layer NODES/AGENTS/INFERENCE routing, autonomous provider onboarding, OpenCode Inner Token Bank (13 providers / 27 models), and live quota headroom for the Level 1-4 Adaptive Swarm Ladder."
+      content="Route a task across local and cloud nodes, signed-in coding CLIs, and inference APIs. Try capacity checks, failover, and monthly cost in the browser."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://engine.mohammed-km.in/" />
     <meta property="og:title" content="Multi-Node Agent Engine | Mohammed KM" />
-    <meta property="og:description" content="Multi-Node Agent Engine: 3-layer NODES/AGENTS/INFERENCE routing, autonomous provider onboarding, OpenCode Inner Token Bank (13 providers / 27 models), and live quota headroom for the Level 1-4 Adaptive Swarm Ladder." />
+    <meta property="og:description" content="Route a task across local and cloud nodes, signed-in coding CLIs, and inference APIs. Try capacity checks, failover, and monthly cost in the browser." />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Multi-Node Agent Engine | Mohammed KM" />
-    <meta name="twitter:description" content="Multi-Node Agent Engine: 3-layer NODES/AGENTS/INFERENCE routing, autonomous provider onboarding, OpenCode Inner Token Bank (13 providers / 27 models), and live quota headroom for the Level 1-4 Adaptive Swarm Ladder." />
+    <meta name="twitter:description" content="Route a task across local and cloud nodes, signed-in coding CLIs, and inference APIs. Try capacity checks, failover, and monthly cost in the browser." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -24,7 +24,7 @@
     />
     <link rel="stylesheet" href="/mkm-topbar.css?v=wrap20261205" />
     <link rel="stylesheet" href="/mkm-typography.css" />
-    <link rel="stylesheet" href="/styles.css?v=20261222" />
+    <link rel="stylesheet" href="/styles.css?v=stage-2" />
   </head>
   <body>
     <header class="mkm-topbar">
@@ -55,10 +55,10 @@
       <!-- 1. CLEAN EDITORIAL HERO -->
       <section id="overview" class="hero">
         <div class="container">
-          <div class="eyebrow">OPEN-SOURCE ENGINE &middot; 3-LAYER NODES / AGENTS / INFERENCE + ADAPTIVE SWARM FEED</div>
+          <div class="eyebrow">OPEN-SOURCE ENGINE</div>
           <h1 class="hero-title">Multi-Node Agent Engine</h1>
           <p class="hero-thesis">
-            Heavy agent builds used to stall my laptop while routine lookups burned frontier quota. This 3-layer engine organizes permanent compute nodes (mkm-cloud and mkm-pc), subscription agents with autonomous zero-copy-paste onboarding, and a 13-provider / 27-model OpenCode Inner Token Bank while feeding live quota headroom into the Level 1-4 Adaptive Swarm Ladder.
+            Pick a machine with room to run, use a coding CLI signed in on that machine, or send a text task to an inference API. See which route the engine chooses and what your share costs each month.
           </p>
           <div class="hero-actions">
             <a href="#prototype" class="btn btn-primary">Try the 3-layer console</a>
@@ -75,7 +75,7 @@
               <h2 class="section-title">Watch a task pick its node and model</h2>
             </div>
             <p class="section-desc">
-              Adjust RAM sliders on each machine, trip a 429 rate limit, choose a preset task, and dispatch to see live routing and failover.
+              Register a fictional node, change available RAM and disk, and simulate a rate limit to see how a task moves between CLIs and APIs.
             </p>
           </div>
 
@@ -94,7 +94,7 @@
               </div>
               <div class="window-status-pill" id="console-status-pill">
                 <span class="status-dot"></span>
-                <span id="console-status-text">3 nodes ready</span>
+                <span id="console-status-text">2 nodes online</span>
               </div>
             </div>
 
@@ -137,7 +137,7 @@
                       <rect x="230" y="34" width="174" height="88" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
                       <text x="244" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">2. HOST AUTO-ROUTER</text>
                       <text id="svg-s2-title" x="244" y="80" font-size="13.5" font-weight="600" fill="#0f172a">Cloud Node A</text>
-                      <text id="svg-s2-sub" x="244" y="102" font-size="11.5" fill="#475569">RAM check &lt; 85%</text>
+                      <text id="svg-s2-sub" x="244" y="102" font-size="11.5" fill="#475569">Free RAM and disk</text>
                     </g>
 
                     <!-- Stage 3: Capability & Failover Chain -->
@@ -207,8 +207,8 @@
                   </div>
                   <div class="logic-card">
                     <div class="logic-kicker">GATE 3 · HOST &amp; LOCALITY ROUTER</div>
-                    <div class="logic-value" id="logic-host">Cloud-First (RAM &lt; 85%)</div>
-                    <div class="logic-why" id="logic-host-why">Overflows PC when RAM exceeds 85%</div>
+                    <div class="logic-value" id="logic-host">Cloud first</div>
+                    <div class="logic-why" id="logic-host-why">Checks live free RAM and disk</div>
                   </div>
                   <div class="logic-card">
                     <div class="logic-kicker">GATE 4 · DYNAMIC ENGINE CHAIN</div>
@@ -218,150 +218,86 @@
                 </div>
               </div>
 
-              <!-- Layer 1: NODES (Permanent Primary Naming + Secondary Slots) -->
-              <div class="console-section">
+              <div class="console-section-head cost-toolbar">
+                <button type="button" class="scenario-chip" id="total-cost" aria-haspopup="dialog">
+                  <span>Total Cost</span><span id="total-cost-value"></span>
+                </button>
+              </div>
+
+              <section class="console-section" id="nodes-panel" aria-labelledby="nodes-heading">
                 <div class="console-section-head">
                   <div class="layer-head-left">
-                    <span class="layer-tag layer-nodes">LAYER 1 · NODES</span>
-                    <span class="panel-label">PERMANENT PRIMARY NODES (mkm-cloud / mkm-pc + SECONDARY SLOTS)</span>
+                    <span class="layer-tag layer-nodes">NODES</span>
+                    <h3 class="panel-label" id="nodes-heading">Compute Nodes</h3>
                   </div>
                   <div class="layer-head-right">
-                    <span class="ram-legend">
-                      <span class="legend-item"><i class="swatch swatch-green"></i> &lt;65% Healthy</span>
-                      <span class="legend-item"><i class="swatch swatch-amber"></i> 65-85% Busy</span>
-                      <span class="legend-item"><i class="swatch swatch-red"></i> &gt;85% Overflow</span>
-                    </span>
-                    <button type="button" class="btn-layer-add" data-onboard-kind="node">+ Add Node</button>
+                    <button type="button" class="scenario-chip" aria-expanded="false" aria-controls="nodes-cost">Cost</button>
+                    <button type="button" class="btn-layer-add" data-setup="nodes">+ Add Node</button>
                   </div>
                 </div>
-                <div class="nodes-grid" id="nodes-grid">
-                  <!-- Rendered by app.js -->
-                </div>
-              </div>
+                <div class="nodes-grid engine-grid" id="nodes-grid"></div>
+                <div class="cost-disclosure" id="nodes-cost" hidden></div>
+              </section>
 
-              <!-- Layer 2: AGENTS (Account Lifecycle + 3-State Policy + Per-Family Quota) -->
-              <div class="console-section">
+              <section class="console-section" id="agents-panel" aria-labelledby="agents-heading">
                 <div class="console-section-head">
                   <div class="layer-head-left">
-                    <span class="layer-tag layer-agents">LAYER 2 · AGENTS</span>
-                    <span class="panel-label">ACCOUNT LIFECYCLE (ADD / RENAME / SIGN-IN / AUTO-EXPIRY) &amp; QUOTA</span>
+                    <span class="layer-tag layer-agents">AGENTS</span>
+                    <h3 class="panel-label" id="agents-heading">Local Coding CLIs</h3>
                   </div>
                   <div class="layer-head-right">
-                    <span class="result-badge is-ok" id="account-pick-badge">Selected: Codex Primary</span>
-                    <button type="button" class="btn-layer-add" data-onboard-kind="agent">+ Add Agent</button>
+                    <button type="button" class="scenario-chip" aria-expanded="false" aria-controls="agents-cost">Cost</button>
+                    <button type="button" class="btn-layer-add" data-setup="agents">+ Add Agent</button>
                   </div>
                 </div>
-                <div class="account-policy-grid" id="account-policy-grid">
-                  <!-- Rendered by app.js -->
-                </div>
-                <div class="warm-pool-strip" id="warm-pool-strip">
-                  <span><strong>Shared Warm Worker Pool:</strong> <span id="warm-pool-text">2 warm workers idle across mkm-cloud &amp; secondary slot (0s cold-start overhead)</span></span>
-                  <label class="ctx-toggle-pill" for="low-quota-toggle" style="margin:0;">
-                    <input type="checkbox" id="low-quota-toggle" />
-                    <span>Drop active pools below 20% (test Ladder downgrade)</span>
-                  </label>
-                </div>
-              </div>
+                <div class="account-policy-grid engine-grid" id="account-policy-grid"></div>
+                <div class="cost-disclosure" id="agents-cost" hidden></div>
+              </section>
 
-              <!-- Layer 3: INFERENCE (OpenCode Inner Token Bank: 13 providers / 27 models) -->
-              <div class="console-section">
+              <section class="console-section" id="inference-panel" aria-labelledby="inference-heading">
                 <div class="console-section-head">
                   <div class="layer-head-left">
-                    <span class="layer-tag layer-inference">LAYER 3 · INFERENCE</span>
-                    <span class="panel-label">OPENCODE INNER TOKEN BANK (13 PROVIDERS / 27 MODELS)</span>
+                    <span class="layer-tag layer-inference">INFERENCE</span>
+                    <h3 class="panel-label" id="inference-heading">Inference APIs</h3>
                   </div>
                   <div class="layer-head-right">
-                    <span class="result-badge is-ok" id="token-bank-pressure-badge">Pressure: Abundant</span>
-                    <button type="button" class="btn-layer-add" data-onboard-kind="inference">+ Add Inference API</button>
+                    <button type="button" class="scenario-chip" aria-expanded="false" aria-controls="inference-cost">Cost</button>
+                    <button type="button" class="btn-layer-add" data-setup="inference">+ Add Inference API</button>
                   </div>
                 </div>
-                <div class="token-bank-toolbar">
-                  <div class="tb-profile-pills" id="tb-profile-pills" role="group" aria-label="Token Bank routing profile">
-                    <button type="button" class="scenario-chip is-active" data-tb-profile="stateless_fast">Stateless Fast (Tier 1 Free)</button>
-                    <button type="button" class="scenario-chip" data-tb-profile="light_tools">Light Tools (Tool-Capable)</button>
-                    <button type="button" class="scenario-chip" data-tb-profile="heavy_code">Heavy Code (Quality Floor)</button>
-                  </div>
-                  <span class="tb-selected-note" id="tb-selected-note">Selected: groq/openai/gpt-oss-120b</span>
-                </div>
-                <div class="token-bank-grid" id="token-bank-grid">
-                  <!-- Rendered by app.js -->
-                </div>
-              </div>
-
-              <!-- Zero-Copy-Paste Autonomous Provider Onboarding Simulator -->
-              <div class="onboard-panel" id="onboard-panel" aria-live="polite">
-                <div class="console-section-head">
-                  <div class="layer-head-left">
-                    <span class="layer-tag layer-onboard">AUTONOMOUS ONBOARDING</span>
-                    <span class="panel-label" id="onboard-panel-title">ZERO-COPY-PASTE WATERFALL (+Add Node / +Add Agent / +Add Inference API)</span>
-                  </div>
-                  <div class="onboard-mode-seg" role="group" aria-label="Onboarding mode toggle">
-                    <button type="button" class="onboard-seg-btn is-active" id="onboard-mode-auto" data-onboard-mode="auto">Auto</button>
-                    <button type="button" class="onboard-seg-btn" id="onboard-mode-manual" data-onboard-mode="manual">Manual</button>
-                  </div>
-                </div>
-                <div class="onboard-controls">
-                  <select id="onboard-kind-select" class="onboard-select" aria-label="Target layer">
-                    <option value="node">+ Add Node (starts OFF, $0/hr)</option>
-                    <option value="agent">+ Add Agent (enters Pending Sign-In)</option>
-                    <option value="inference">+ Add Inference API (13-provider bank)</option>
-                  </select>
-                  <select id="onboard-provider-select" class="onboard-select" aria-label="Provider"></select>
-                  <button type="button" class="btn-dispatch onboard-run-btn" id="onboard-start-btn">Run Auto Onboarding</button>
-                  <button type="button" class="scenario-chip onboard-resume-btn" id="onboard-resume-btn" hidden>Send OTP / Tap Done (Auto-Resume)</button>
-                </div>
-                <div class="onboard-stages" id="onboard-stages">
-                  <div class="onboard-stage" data-stage="cli_check"><strong>1. CLI Check</strong><span>0-token env &amp; CLI check</span></div>
-                  <div class="onboard-stage" data-stage="pc_browser"><strong>2. PC Browser</strong><span>Silent mkm-pc session</span></div>
-                  <div class="onboard-stage" data-stage="waiting_human"><strong>3. Waiting OTP / Done</strong><span>Pause on hard gate only</span></div>
-                  <div class="onboard-stage" data-stage="verified"><strong>4. Auto-Resumed</strong><span>Verified keyRef saved</span></div>
-                </div>
-                <div class="onboard-status-line" id="onboard-status-line">
-                  Choose a layer (+Add Node, +Add Agent, or +Add Inference API), switch between Auto and Manual, and run to trace zero-copy-paste onboarding.
-                </div>
-              </div>
-
-              <!-- Live Quota Headroom Feed -> Level 1-4 Adaptive Swarm Ladder -->
-              <div class="headroom-panel" id="headroom-panel">
-                <div class="console-section-head">
-                  <div class="layer-head-left">
-                    <span class="layer-tag layer-swarm">SWARM HEADROOM FEED</span>
-                    <span class="panel-label">LIVE QUOTA HEADROOM FOR LEVEL 1-4 ADAPTIVE SWARM LADDER</span>
-                  </div>
-                  <div class="layer-head-right">
-                    <span class="result-badge is-ok" id="headroom-tier-badge">High Headroom (72%)</span>
-                    <a href="https://council.mohammed-km.in" class="headroom-civ-link">Open Agent Council &rarr;</a>
-                  </div>
-                </div>
-                <div class="ladder-grid" id="ladder-grid">
-                  <!-- Rendered by app.js -->
-                </div>
-                <div class="headroom-note" id="headroom-note">
-                  Active subscription pools at 72% max headroom (&gt;=40%): full Level 4 Deep Solver Swarm unlocked (2 rounds, adversarial verifier).
-                </div>
-              </div>
-
-              <!-- Provider Failover Bar -->
-              <div class="provider-bar">
-                <div class="provider-bar-left">
-                  <span class="panel-label">4. PROVIDER FAILOVER ORDER (CLICK ANY PILL TO TOGGLE 429)</span>
-                  <div class="provider-pills" id="provider-pills">
-                    <!-- Rendered by app.js -->
-                  </div>
-                </div>
-                <div class="provider-bar-right">
+                <div class="token-bank-grid engine-grid" id="token-bank-grid"></div>
+                <div class="cost-disclosure" id="inference-cost" hidden></div>
+                <div class="provider-bar">
                   <label class="toggle-wrap" for="sim-429-toggle">
                     <input type="checkbox" id="sim-429-toggle" />
                     <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
-                    <span class="toggle-label">Simulate 429 Limit</span>
+                    <span class="toggle-label">Rate limit the first API (429)</span>
                   </label>
+                  <button type="button" class="scenario-chip" id="try-inference">Try inference failover</button>
                 </div>
-              </div>
+              </section>
 
-              <!-- Preset Task Cards -->
-              <div class="console-section" style="display:none;">
-                <div class="presets-grid" id="presets-grid" role="radiogroup" aria-label="Preset tasks"></div>
-              </div>
+              <dialog id="total-cost-dialog" class="result-panel engine-dialog" aria-labelledby="total-cost-heading">
+                <div class="result-panel-head">
+                  <h3 id="total-cost-heading">Total Cost</h3>
+                  <form method="dialog"><button class="scenario-chip" autofocus>Close</button></form>
+                </div>
+                <p>Fictional monthly costs at ₹85 per $1.</p>
+                <dl id="total-cost-breakdown"></dl>
+              </dialog>
+
+              <dialog id="setup-dialog" class="result-panel engine-dialog" aria-labelledby="setup-heading">
+                <form id="setup-form">
+                  <h3 id="setup-heading"></h3>
+                  <div class="setup-fields" id="setup-fields"></div>
+                  <p id="setup-note"></p>
+                  <p id="setup-error" role="alert"></p>
+                  <div class="account-actions">
+                    <button class="btn-dispatch" type="submit">Save</button>
+                    <button class="scenario-chip" type="button" id="setup-cancel">Cancel</button>
+                  </div>
+                </form>
+              </dialog>
 
               <!-- Live Decision Log & Worker Completion Cards -->
               <div class="results-grid">
@@ -371,13 +307,13 @@
                     <span class="result-badge" id="decision-summary-badge">Idle</span>
                   </div>
                   <ol class="decision-log" id="decision-log">
-                    <li class="log-placeholder">Pick a preset task above and press Dispatch Task to trace node selection, RAM overflow, and provider failover.</li>
+                    <li class="log-placeholder">Dispatch a task to trace node selection, capacity checks and provider failover.</li>
                   </ol>
                 </div>
 
                 <div class="result-panel">
                   <div class="result-panel-head">
-                    <span class="panel-label">DEPTH-1 WORKER EXECUTION</span>
+                    <span class="panel-label">WORKER RESULT</span>
                     <span class="result-badge" id="worker-count-badge">0 workers</span>
                   </div>
                   <div class="workers-list" id="workers-list">
@@ -413,37 +349,27 @@
               <h2 class="section-title">Four deterministic gates before any token is spent</h2>
             </div>
             <p class="section-desc">
-              Nothing is hard-wired to one model or machine. Every prompt is scored locally in 0 ms through four transparent gates before a CLI opens.
+              The engine classifies the task, checks where it needs to run, and confirms available capacity before dispatch.
             </p>
           </div>
 
           <div class="steps-grid steps-grid-4">
             <article class="step-card step-indigo">
-              <div class="step-badge">01 &middot; 3-LAYER ENGINE (NODES / AGENTS / INFERENCE)</div>
-              <h3>Permanent primary nodes, lifecycle, and Inner Token Bank</h3>
-              <p>Built-in primary nodes stay permanently named mkm-cloud and mkm-pc while secondary slots start OFF ($0/hr). Agents track add, rename, sign-in, and auto-expiry, while Inference routes across 13 OpenCode providers and 27 models.</p>
+              <h3>Register compute nodes</h3>
+              <p>Add or edit a local machine or remote worker. The engine checks free RAM, free disk and open slots before sending a task.</p>
             </article>
             <article class="step-card step-amber">
-              <div class="step-badge">02 &middot; ZERO-COPY-PASTE ONBOARDING</div>
-              <h3>CLI check to PC browser to Waiting OTP auto-resume</h3>
-              <p>Every +Add Node, +Add Agent, and +Add Inference API dialog ships an Auto | Manual toggle. Auto runs deterministic 0-token CLI checks first, escalates to silent mkm-pc browser automation, and pauses only on real OTP or KYC gates with automatic resume.</p>
+              <h3>Prepare coding CLIs locally</h3>
+              <p>Install the CLI and sign in on the machine that runs it. Check readiness and link the skills you choose.</p>
             </article>
             <article class="step-card step-emerald">
-              <div class="step-badge">03 &middot; HOST, RAM &amp; 429 AUTO-ROUTER</div>
-              <h3>Pin browser jobs locally, overflow cloud by RAM</h3>
-              <p>Tasks needing signed-in Chrome or local files stay pinned to mkm-pc and never leak to the cloud. Portable tasks pick the healthiest cloud node under 85% RAM, honor quote-safe directives, and fail over in milliseconds on 429 limits.</p>
+              <h3>Keep PC work local</h3>
+              <p>Browser sessions and local files stay on the PC. Eligible cloud jobs can move to another machine when the first reaches capacity.</p>
             </article>
             <article class="step-card step-violet">
-              <div class="step-badge">04 &middot; ADAPTIVE SWARM HEADROOM FEED</div>
-              <h3>Live quota headroom drives Level 1-4 swarms</h3>
-              <p>The engine feeds real-time subscription headroom into <a href="https://council.mohammed-km.in" style="color:#4f46e5;font-weight:600;">Agent Council</a>. Headroom at or above 40% unlocks full 2-round Level 4 Deep Solver Swarms; 20-39% compresses rounds; below 20% auto-downgrades to Level 1 Fast.</p>
+              <h3>Configure inference APIs</h3>
+              <p>Set API keys and model names on the worker. Auto Fast tries eligible CLIs, then gateways. Explicit inference uses the configured APIs.</p>
             </article>
-          </div>
-
-          <div class="story-card">
-            <p><span class="story-beat">The problem</span>Static routing either burns expensive reasoning tokens on 5-second lookups, freezes your laptop during heavy builds, or forces tedious manual API key copy-paste whenever you add a new compute node or provider.</p>
-            <p><span class="story-beat">How it works</span>The 3-layer engine separates NODES, AGENTS, and INFERENCE, onboards new providers through an Auto CLI-to-PC-browser waterfall with Waiting OTP auto-resume, backs up subscriptions with a 13-provider / 27-model Inner Token Bank, and feeds live quota headroom to the Level 1-4 Adaptive Swarm Ladder.</p>
-            <p class="story-try"><span class="story-beat">Try this first</span>Click <strong>+ Add Node</strong> or <strong>+ Add Inference API</strong> to step through Auto onboarding and Waiting OTP auto-resume, switch the <strong>OpenCode Inner Token Bank</strong> profiles, or toggle <strong>Drop active pools below 20%</strong> to watch the Level 1-4 Adaptive Swarm Ladder auto-downgrade.</p>
           </div>
 
           <div class="safeguards-block">
@@ -454,15 +380,15 @@
                 <p>Inspects attached filenames and a bounded 4 KB local preview of text, CSV, or JSON files to detect hidden complexity while blocking quoted text from hijacking overrides.</p>
               </article>
               <article class="safeguard-card">
-                <h4>2. Shared Quota Holds vs. Machine Sign-Ins</h4>
-                <p>429 rate-limit cooldowns sync across all nodes so workers never waste calls on an exhausted account, while machine-local login errors stay isolated to that host.</p>
+                <h4>2. API Cooldowns and Local Sign-In</h4>
+                <p>Each API has its own cooldown. Rate limits respect the retry time given by the provider. CLI sign-in is checked on the executing machine.</p>
               </article>
               <article class="safeguard-card">
                 <h4>3. Fast-Lane Failure Discipline</h4>
-                <p>If a Fast run fails on one account, it retries across other eligible Fast accounts. It never silently escalates to burn Think quota on an empty reply or missing recipe.</p>
+                <p>If a Fast route returns an empty reply, times out or is rate-limited, the engine tries the next eligible Fast route.</p>
               </article>
               <article class="safeguard-card">
-                <h4>4. Offline-Safe Bidirectional Cloud &harr; PC</h4>
+                <h4>4. Offline PC Queue</h4>
                 <p>Cloud-capable work runs on cloud and overflows to PC only when cloud hits its cap and PC is online. PC-required jobs queue safely when the laptop sleeps.</p>
               </article>
               <article class="safeguard-card">
@@ -496,7 +422,7 @@
           <div class="section-head">
             <div>
               <div class="section-kicker">OPEN-SOURCE DIGITAL BRAIN</div>
-              <h2 id="surfaces-heading" class="section-title">Connected Digital Brain Tools</h2>
+              <h2 id="surfaces-heading" class="section-title">Connected Tools</h2>
             </div>
             <p class="section-desc">
               Each front door and engine in this system is available as an interactive showcase. Open any tool below to try it.
@@ -507,7 +433,7 @@
             <article class="surface-card" style="--card-accent: #7c3aed;">
               <div>
                 <h3>Agent Council</h3>
-                <p>Stateful specialist council and Level 1-4 Adaptive Swarm Ladder driven directly by this engine's live quota headroom feed.</p>
+                <p>Specialists deliberate over a shared question and run parallel solvers when the task needs them.</p>
               </div>
               <div>
                 <a href="https://council.mohammed-km.in" class="surface-btn">View</a>
@@ -525,7 +451,7 @@
             <article class="surface-card" style="--card-accent: #d97706;">
               <div>
                 <h3>Personal Agent Memory Hub</h3>
-                <p>Shares the 3-layer Engine modal, account lifecycle, Waiting OTP auto-resume, and live task queue with this engine.</p>
+                <p>Browse tasks and project context in one place and send work to the engine.</p>
               </div>
               <div>
                 <a href="https://hub.mohammed-km.in" class="surface-btn">View</a>
@@ -586,9 +512,9 @@
           <div class="oss-card">
             <div class="oss-copy">
               <div class="section-kicker">OPEN-SOURCE REPOSITORY</div>
-              <h2 class="section-title">Run it yourself (Open-Source on GitHub)</h2>
+              <h2 class="section-title">Open-Source Repository</h2>
               <p>
-                Extracted from the production dispatch engine behind my Digital Brain. Personal endpoints and credentials are stripped out so anyone can run the 3-layer NODES/AGENTS/INFERENCE engine, autonomous provider onboarding, OpenCode Inner Token Bank, and 429 failover under the MIT licence.
+                Run the engine under the MIT licence. Register nodes, provision local coding tools and configure inference APIs with your own environment variables.
               </p>
             </div>
             <div class="oss-action">
@@ -622,7 +548,7 @@
       </div>
     </footer>
 
-    <script type="module" src="/app.js?v=20261222"></script>
+    <script type="module" src="/app.js?v=stage-2"></script>
     <script defer src="/section-nav.js?v=segmented"></script>
   </body>
 </html>

@@ -1,4 +1,24 @@
 [
-  {"id":"local", "kind":"local", "tags":["cpu"], "concurrency":1},
-  {"id":"worker", "kind":"cloud", "tags":["cpu"], "concurrency":2, "url":"https://worker.example.com", "tokenEnv":"WORKER_TOKEN"}
+  {
+    "id": "pc-a",
+    "kind": "local",
+    "role": "desktop",
+    "tags": ["cpu"],
+    "concurrency": 1,
+    "ramGb": 16,
+    "diskGb": 128
+  },
+  {
+    "id": "cloud-a",
+    "kind": "cloud",
+    "role": "server",
+    "host": "worker.example.com",
+    "ssh": { "user": "agent", "port": 22 },
+    "tags": ["cpu"],
+    "concurrency": 2,
+    "ramGb": 16,
+    "diskGb": 80,
+    "url": "https://worker.example.com",
+    "tokenEnv": "WORKER_TOKEN"
+  }
 ]

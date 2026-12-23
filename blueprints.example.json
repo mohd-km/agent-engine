@@ -1,0 +1,14 @@
+{
+  "codex": {
+    "binary": "codex",
+    "healthProbe": {
+      "cmd": "codex",
+      "args": ["login", "status"],
+      "okPattern": "^Logged in\\b"
+    },
+    "skillsTarget": "~/.agents/skills",
+    "minPcRamGb": 3,
+    "minCloudRamGb": 4,
+    "minDiskGb": 10
+  }
+}
