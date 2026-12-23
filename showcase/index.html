@@ -7,24 +7,24 @@
     <title>Multi-Node Agent Engine | Mohammed KM</title>
     <meta
       name="description"
-      content="Route a task across local and cloud nodes, signed-in coding CLIs, and inference APIs. Try capacity checks, failover, and monthly cost in the browser."
+      content="See how Agent Engine checks which computer has the files, tools and capacity for a task, then chooses a service or queues the work."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://engine.mohammed-km.in/" />
     <meta property="og:title" content="Multi-Node Agent Engine | Mohammed KM" />
-    <meta property="og:description" content="Route a task across local and cloud nodes, signed-in coding CLIs, and inference APIs. Try capacity checks, failover, and monthly cost in the browser." />
+    <meta property="og:description" content="See how Agent Engine checks which computer has the files, tools and capacity for a task, then chooses a service or queues the work." />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Multi-Node Agent Engine | Mohammed KM" />
-    <meta name="twitter:description" content="Route a task across local and cloud nodes, signed-in coding CLIs, and inference APIs. Try capacity checks, failover, and monthly cost in the browser." />
+    <meta name="twitter:description" content="See how Agent Engine checks which computer has the files, tools and capacity for a task, then chooses a service or queues the work." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Caudex:wght@400;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/mkm-topbar.css?v=wrap20261205" />
-    <link rel="stylesheet" href="/mkm-typography.css" />
-    <link rel="stylesheet" href="/styles.css?v=stage-2" />
+    <link rel="stylesheet" href="/mkm-topbar.css?v=20261223-lg1" />
+    <link rel="stylesheet" href="/mkm-typography.css?v=20261223-lg1" />
+    <link rel="stylesheet" href="/styles.css?v=20261223-lg1" />
   </head>
   <body>
     <header class="mkm-topbar">
@@ -57,7 +57,8 @@
         <div class="container">
           <div class="eyebrow">OPEN-SOURCE ENGINE</div>
           <h1 class="hero-title">Multi-Node Agent Engine</h1>
-          <p class="hero-thesis">A long review can occupy a laptop for an hour while a second computer sits idle. Agent Engine checks which machines are online, how much memory and disk space they have, and which tools are signed in. A task that needs local files can stay on the laptop. Other work can move to a server or an online service. The sample dispatch shows why each option was chosen or skipped, alongside the monthly cost of the accounts and machines in use.</p>
+          <p class="hero-thesis">A code review can run on a server while a job that needs files on my laptop waits for it to reconnect. I built an engine that checks those requirements before it assigns the work. It also checks memory, disk space, available slots and whether the tools are ready on that machine.</p>
+          <p class="hero-thesis">I can inspect the choice before a task starts. In the demo, take a machine offline or put a service over its limit. The record shows which options the engine ruled out, where the work can move and when it has to wait.</p>
           <div class="hero-actions">
             <a href="#prototype" class="btn btn-primary">Sample dispatch</a>
           </div>
@@ -70,10 +71,10 @@
           <div class="section-head">
             <div>
               <div class="section-kicker">INTERACTIVE CONSOLE</div>
-              <h2 class="section-title">Watch a task pick its node and model</h2>
+              <h2 class="section-title">Watch the engine choose a machine and service</h2>
             </div>
             <p class="section-desc">
-              Register a fictional node, change available RAM and disk, and simulate a rate limit to see how a task moves between CLIs and APIs.
+              Change the available memory, then put the first service over its usage limit. Compare a local file request with a review that can run remotely. The displayed costs and allowances are fictional.
             </p>
           </div>
 
@@ -125,9 +126,9 @@
                     <!-- Stage 1: Complexity Classifier -->
                     <g id="svg-stage-1" class="svg-stage-box">
                       <rect x="14" y="34" width="160" height="88" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
-                      <text x="28" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">1. COMPLEXITY (0 MS)</text>
+                      <text x="28" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">1. REQUEST COMPLEXITY</text>
                       <text id="svg-s1-title" x="28" y="80" font-size="13.5" font-weight="600" fill="#0f172a">Think · Auto</text>
-                      <text id="svg-s1-sub" x="28" y="102" font-size="11.5" fill="#475569">0 ms rule scorer</text>
+                      <text id="svg-s1-sub" x="28" y="102" font-size="11.5" fill="#475569">Check known wording</text>
                     </g>
 
                     <!-- Stage 2: RAM & Node Auto-Router -->
@@ -160,7 +161,7 @@
               <!-- 1. FRONT & CENTER: LIVE AUTO-ROUTING & COMPLEXITY CLASSIFIER -->
               <div class="console-section classifier-panel">
                 <div class="console-section-head">
-                  <span class="panel-label">1. AUTO-ROUTING &amp; COMPLEXITY CLASSIFIER (LIVE 0 MS LOGIC)</span>
+                  <span class="panel-label">1. Read the request and assess its complexity</span>
                   <span class="result-badge is-ok" id="classify-preview-badge">Think · code_heavy · Cloud</span>
                 </div>
                 <div class="custom-prompt-row">
@@ -200,7 +201,7 @@
                   </div>
                   <div class="logic-card">
                     <div class="logic-kicker">GATE 2 · COMPLEXITY CLASSIFIER</div>
-                    <div class="logic-value" id="logic-tier">Think (0 ms)</div>
+                    <div class="logic-value" id="logic-tier">Detailed review</div>
                     <div class="logic-why" id="logic-tier-why">Dependent steps + engineering signal</div>
                   </div>
                   <div class="logic-card">
@@ -233,7 +234,7 @@
                   </div>
                 </div>
                 <div class="token-bank-grid engine-grid" id="token-bank-grid"></div>
-                <p class="tb-card-meta">Quick and complex requests take turns using available services on separate schedules. Each demo job uses 100 credits until the first 200 run out.</p>
+                <p class="tb-card-meta">Short lookups and longer jobs have separate capacity limits in the sample.</p>
                 <div class="engine-grid bank-grid">
                   <article class="account-card">
                     <h4>Quick tasks</h4>
@@ -331,7 +332,7 @@
                     <span class="result-badge" id="decision-summary-badge">Idle</span>
                   </div>
                   <ol class="decision-log" id="decision-log">
-                    <li class="log-placeholder">Dispatch a task to trace node selection, capacity checks and provider failover.</li>
+                    <li class="log-placeholder">Dispatch a sample task to see the machine and service the engine chooses.</li>
                   </ol>
                 </div>
 
@@ -356,7 +357,7 @@
                   </div>
                 </div>
                 <div id="trail-audit-output" class="workers-list" style="margin-top:8px;">
-                  <div class="log-placeholder">Click Run 7-Day Loop Audit to scan sample JSONL trail logs for repeated agent loops and queue load-holds.</div>
+                  <div class="log-placeholder">Review the sample week for repeated runs and time spent waiting for capacity.</div>
                 </div>
               </div>
             </div>
@@ -370,7 +371,7 @@
           <div class="section-head">
             <div>
               <div class="section-kicker">HOW AUTO-ROUTING WORKS</div>
-              <h2 class="section-title">Four deterministic gates before any token is spent</h2>
+              <h2 class="section-title">Four checks before an AI service is called</h2>
             </div>
             <p class="section-desc">
               The engine classifies the task, checks where it needs to run, and confirms available capacity before dispatch.
@@ -392,7 +393,7 @@
             </article>
             <article class="step-card step-violet">
               <h3>Configure inference APIs</h3>
-              <p>Fast and Think use a Pareto frontier of quality, latency and cost. A newer flagship can lead Think unless measured token use exceeds 1.5 times the baseline.</p>
+              <p>Before calling an AI service, the engine checks the request, its complexity, where it can run and which services are available. It compares price, speed and quality. A model drops out if another matches it on every measure and improves on at least one.</p>
             </article>
           </div>
 
@@ -401,39 +402,39 @@
             <div class="safeguards-grid">
               <article class="safeguard-card">
                 <h4>1. Attachment-Aware Contextual Intake</h4>
-                <p>Inspects attached filenames and a bounded 4 KB local preview of text, CSV, or JSON files to detect hidden complexity while blocking quoted text from hijacking overrides.</p>
+                <p>A short file preview can reveal a more involved task.</p>
               </article>
               <article class="safeguard-card">
                 <h4>2. API Cooldowns and Local Sign-In</h4>
-                <p>Each API has its own cooldown. Rate limits respect the retry time given by the provider. CLI sign-in is checked on the executing machine.</p>
+                <p>Quoted instructions do not override the routing choice. When a provider asks the engine to wait, other eligible services can still take work.</p>
               </article>
               <article class="safeguard-card">
                 <h4>3. Fast-Lane Failure Discipline</h4>
-                <p>OpenCode tool runs skip stateless helpers. Routes below 85% clean first passes drop out. Cloudflare tool replies and NVIDIA NIM JSON requests use separate adapters.</p>
+                <p>The available service depends on the work the request needs and the tools each service supports.</p>
               </article>
               <article class="safeguard-card">
                 <h4>4. Offline PC Queue</h4>
-                <p>Cloud-capable work runs on cloud and overflows to PC only when cloud hits its cap and PC is online. PC-required jobs queue safely when the laptop sleeps.</p>
+                <p>A job can use another machine if the tools and files it needs are available there.</p>
               </article>
               <article class="safeguard-card">
                 <h4>5. Write-Scope Locks &amp; Git Worktrees</h4>
-                <p>Parallel batches reject overlapping write scopes at intake and give engineering workers isolated Git worktrees so one coordinator merges cleanly without conflicts.</p>
+                <p>The engine checks whether two workers intend to edit the same files. It rejects overlapping assignments and prepares separate working copies for review.</p>
               </article>
               <article class="safeguard-card">
                 <h4>6. Read-Only Universal Context Link</h4>
-                <p>Connects to <a href="https://hub.mohammed-km.in" style="color:#4f46e5;font-weight:600;">Memory Hub</a> so short follow-ups inherit the matched task's department and capability while keeping private health/email channels strictly excluded.</p>
+                <p>A follow-up can inherit the earlier task’s scope from a linked record in <a href="https://hub.mohammed-km.in" style="color:#4f46e5;font-weight:600;">Memory Hub</a>.</p>
               </article>
               <article class="safeguard-card">
                 <h4>7. Zero-Token Fast Answers &amp; Local Model Offload</h4>
-                <p>Routine read-only lookups (health, queue, recent trail, checklists) answer deterministically with zero tokens. Self-contained text tasks offload to a local open-weight model while high-stakes writing stays on frontier CLIs.</p>
+                <p>Saved records can answer status questions directly.</p>
               </article>
               <article class="safeguard-card">
                 <h4>8. Light-Lane vs. Heavy-Lane Load Separation</h4>
-                <p>Separates lightweight text lookups from heavy code, browser, and Think jobs using distinct server load caps so fast requests keep moving during heavy build spikes.</p>
+                <p>Separate capacity limits keep small requests moving during a build.</p>
               </article>
               <article class="safeguard-card">
                 <h4>9. 7-Day Execution-Trail Loop Auditor</h4>
-                <p>Scans the trailing 7 days of JSONL execution-trail logs with zero tokens, counts queue load-holds, and flags agent loops repeating 3+ times for promotion to a script or local model.</p>
+                <p>A weekly review flags repeated runs and time spent waiting for capacity so I can decide what to automate.</p>
               </article>
             </div>
           </div>
@@ -604,7 +605,7 @@
       </div>
     </footer>
 
-    <script type="module" src="/app.js?v=20261223"></script>
-    <script defer src="/section-nav.js?v=segmented"></script>
+    <script type="module" src="/app.js?v=20261223-lg1"></script>
+    <script defer src="/section-nav.js?v=20261223-lg1"></script>
   </body>
 </html>
