@@ -367,7 +367,7 @@ function setup(kind, id, trigger) {
       control('Node', select('node', item?.node ?? nodes[0].id, nodes.map(node => [node.id, node.id]))),
       control('Readiness', select('state', item?.state ?? 'pending_sign_in', [
         ['pending_sign_in', 'Pending sign-in'], ['active', 'Ready'], ['reserve', 'Ready · reserve'],
-        ['inactive', 'Disabled'], ['expired', 'Expired'],
+        ['off', 'Disabled'], ['expired', 'Expired'],
       ])),
     );
   } else {
@@ -377,7 +377,7 @@ function setup(kind, id, trigger) {
       control('Gateway', select('name', item?.name ?? 'SambaNova', gatewayNames.map(name => [name, name]))),
       control('Fast model', input('fast', item?.fast ?? 'example-fast', { required: false, maxLength: 64 })),
       control('Think model', input('think', item?.think ?? '', { required: false, maxLength: 64 })),
-      control('Status', select('state', item?.state ?? 'active', [['active', 'Active'], ['reserve', 'Reserve'], ['inactive', 'Disabled']])),
+      control('Status', select('state', item?.state ?? 'active', [['active', 'Active'], ['reserve', 'Reserve'], ['off', 'Disabled']])),
     );
   }
   byId('setup-heading').textContent = title;
@@ -509,6 +509,11 @@ function renderCostRows(kind) {
     const heading = element('div', undefined, 'account-top');
     const total = element('output', undefined, 'account-name');
     heading.append(element('strong', nameOf(item), 'account-name'), total);
+    if (item.ownerLocked || item.owner_locked || item.subscription_policy === 'owner_locked') {
+      total.textContent = 'Read-only locked account · excluded';
+      row.append(heading);
+      return row;
+    }
     const fields = element('div', undefined, 'cost-fields');
     const price = input('monthly', item.cost.monthly, { type: 'number', min: 0, max: 10000000, step: 'any' });
     const currency = select('currency', item.cost.currency, [['INR', '₹'], ['USD', '$']]);
@@ -523,7 +528,12 @@ function renderCostRows(kind) {
       const shown = formatCost(effectiveCost(item.cost));
       total.textContent = countsTowardTotal(item) ? shown : `${shown} · excluded`;
     };
+    const error = element('p', '');
+    error.setAttribute('role', 'alert');
+    fields.append(error);
     fields.addEventListener('input', () => {
+      error.textContent = !price.validity.valid ? 'Enter a valid non-negative monthly cost.' :
+        shared.checked && !share.validity.valid ? 'Share must be between 0 and 100 percent.' : '';
       shareField.hidden = !shared.checked;
       if (!price.validity.valid || (shared.checked && !share.validity.valid)) return;
       item.cost = { monthly: price.valueAsNumber, currency: currency.value, shared: shared.checked,

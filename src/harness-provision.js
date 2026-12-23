@@ -113,11 +113,16 @@ export async function ensureSkills(directories, target, { home = os.homedir(), c
 }
 
 export async function wireLocal(id, blueprint, {
-  apply = false, skills = [], kind = 'local', workspace = process.cwd(),
+  node, syncDevice, apply = false, skills = [], kind = 'local', workspace = process.cwd(),
   health, find = findExecutable, install = installTool, probe = probeAccount, link = ensureSkills,
 } = {}) {
   try {
     if (ownerLocked(blueprint)) return { status: 'blocked', reason: 'owner_locked' };
+    if (node?.role === 'desktop') {
+      if (!node.online || !apply) return { status: node.online ? 'planned' : 'deferred' };
+      await syncDevice(node.id, id);
+      return { status: 'sync_triggered' };
+    }
     const capacity = health ?? { freeBytes: os.freemem(), freeDiskBytes: await workspaceFreeDiskBytes(workspace) };
     const { eligible, reasons } = checkNodeEligibility({ kind }, blueprint, capacity);
     if (!eligible) return { status: 'deferred', reasons };

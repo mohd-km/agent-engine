@@ -224,3 +224,9 @@ Standalone reads such as `show my tasks` and `sync health` can use local sources
 - [Agent Intent Router](https://github.com/mohd-km/agent-intent-router) produces the work packet. Run `agent-intent-router --pack --function build --project sample "Review the tests"`. Pass its `objective` as `prompt` and `tier` as `mode` to the worker. Include only authorized packet fields in the prompt.
 - [Discord Agent](https://github.com/mohd-km/discord-agent) can run `agent-mesh` through a local executable wrapper. Set `AGENT_RUNNER=cli` and `AGENT_CLI_ENGINE=agent-mesh-discord`. Put `exec agent-mesh run -- "$1"` in an executable shell script named `agent-mesh-discord` on your PATH.
 - [Input Engine](https://github.com/mohd-km/input-engine) exposes a `createHttpAdapter({ endpoint })` hook. At the endpoint in your trusted host adapter, map `request.text` to the worker's `prompt`, forward approved `request.context` in the prompt with `hasContext: true`, then emit a `delta` event containing the worker's `result` followed by a `done` event. Keep the bearer token on the server.
+
+### Local policy and costs
+
+`INFERENCE_POLICY` is a JSON object keyed by provider ID. Each value is `active`, `reserve` or `off`. For example, `{"groq":"reserve","openrouter":"off"}` puts Groq behind active providers and omits OpenRouter from discovery and child credentials. Changes through `setupProvider` update the supplied environment for the current process. Removal disables routing without deleting stored credentials.
+
+`summarizeCosts({ agents, nodes, inference })` totals unrounded amounts before converting to whole currency units. It caches the ECB cross rate in `data/fx-rate-cache.json` and keeps the last usable quote offline. The static demo uses a fixed sample rate. Desktop sync, custom account storage and VM start and stop operations use caller-supplied adapters.

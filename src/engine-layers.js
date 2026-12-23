@@ -179,6 +179,22 @@ export function createNodeRegistry(initialNodes = [], { demo = true } = {}) {
       if (!map.has(key)) throw new Error(`Unknown node: ${key}`);
       return upsert({ id: key, online: Boolean(online), status: status || (online ? 'on' : 'off'), bootstrapPhase });
     },
+    async bootstrap(id, start) {
+      this.setNodeState(id, { online: false, status: 'starting' });
+      try {
+        await start(id);
+        return this.setNodeState(id, { online: true, status: 'on' });
+      } catch (error) {
+        this.setNodeState(id, { online: false, status: 'failed' });
+        throw error;
+      }
+    },
+    async stop(id, shutdown) {
+      const node = this.get(id);
+      if (!node || isPrimaryNode(id) || !['on', 'failed'].includes(node.status)) throw new Error('Node cannot be stopped');
+      await shutdown(id);
+      return this.setNodeState(id, { online: false, status: 'off' });
+    },
     togglePcBackup(enable) {
       const cloud = map.get(PRIMARY_CLOUD_ID);
       if (enable && cloud?.online) {
@@ -343,6 +359,17 @@ export function createAccountLifecycle(initialAccounts = []) {
       }, now);
       accounts.set(id, updated);
       return { ...updated };
+    },
+    setAccountState(id, state) { return this.setState(id, state); },
+    expireAccount(id, options) { return this.expire(id, options); },
+    reactivateAccount(id, options) { return this.reactivate(id, options); },
+    updateAccountMeta(id, { displayName, ends } = {}) {
+      const existing = accounts.get(id);
+      if (!existing) throw new Error("Unknown account");
+      assertMutable(existing);
+      const next = normalize({ ...existing, displayName: displayName ?? existing.displayName, ends: ends === undefined ? existing.ends : ends });
+      accounts.set(id, next);
+      return { ...next };
     },
     checkAutoExpiry(now = Date.now()) {
       const newlyExpired = [];
