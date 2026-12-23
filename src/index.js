@@ -3,7 +3,7 @@ export * from './inference-policy.js';
 export * from './engine-cost.js';
 import { accountState, sharedWatch } from './account-policy.js';
 export { accountState, sharedWatch };
-export { ownerLocked, updateProfile } from './account-policy.js';
+export { ownerLocked, selectBestAccount, updateProfile } from './account-policy.js';
 export { WarmWorkerPool } from './warm-workers.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -51,6 +51,7 @@ export { setupProvider } from './provider-onboarding.js';
 export {
   INNER_TOKEN_BANK_PROVIDERS,
   computeQuotaHeadroomFeed,
+  effectiveQuotaPct,
   scoreInnerTokenBankTelemetry,
   selectAdaptiveSwarmLevel,
   selectInnerTokenBankRoute,

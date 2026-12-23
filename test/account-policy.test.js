@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { accountState, failover, WarmWorkerPool } from '../src/index.js';
+import { accountState, computeQuotaHeadroomFeed, effectiveQuotaPct, failover, selectBestAccount, WarmWorkerPool } from '../src/index.js';
 import { createWorker, executeJob } from '../src/worker.js';
 
 test('off and locked providers never run, and reserve follows active providers', async () => {
@@ -92,4 +92,76 @@ test('authenticated HTTP requests reuse a warm worker and close it with the serv
   assert.equal(open, 1);
   server.close();
   await closed;
+});
+
+test('effectiveQuotaPct computes min(5h, weekly) so a 100% 5h window never masks a low weekly limit', () => {
+  const now = Date.parse('2026-12-23T16:30:00Z');
+  const primary = {
+    weekly: { remainingPct: 46, resetTime: '2026-12-26T22:00:00Z' },
+    fiveHour: { remainingPct: 100, resetTime: '2026-12-23T21:30:00Z', disabled: false },
+  };
+  const exhaustedWeekly = {
+    weekly: { remainingPct: 0, resetTime: '2026-12-25T12:00:00Z' },
+    fiveHour: { remainingPct: 100, disabled: true },
+  };
+  const resetPassed = {
+    weekly: { remainingPct: 10, resetTime: '2026-12-23T12:00:00Z' },
+    fiveHour: { remainingPct: 80, resetTime: '2026-12-23T21:00:00Z' },
+  };
+  assert.equal(effectiveQuotaPct(primary, now), 46);
+  assert.equal(effectiveQuotaPct(exhaustedWeekly, now), 0);
+  assert.equal(effectiveQuotaPct(resetPassed, now), 80);
+
+  const feed = computeQuotaHeadroomFeed([
+    { id: 'acct-active', state: 'active', ...primary },
+    { id: 'acct-exhausted', state: 'active', ...exhaustedWeekly },
+    { id: 'acct-reserve', state: 'reserve', quotaPct: 100 },
+  ], { now });
+  assert.equal(feed.maxPoolPct, 46);
+  assert.equal(feed.eligiblePools, 1);
+});
+
+test('selectBestAccount enforces generic reserve lockout for any account and prioritizes soonest weekly reset', () => {
+  const now = Date.parse('2026-12-23T16:30:00Z');
+  const accounts = [
+    {
+      id: 'acct-a', state: 'reserve',
+      weekly: { remainingPct: 80, resetTime: '2026-12-26T12:00:00Z' },
+      fiveHour: { remainingPct: 100, resetTime: '2026-12-23T21:30:00Z' },
+    },
+    {
+      id: 'acct-b', state: 'active',
+      weekly: { remainingPct: 70, resetTime: '2026-12-25T12:00:00Z' },
+      fiveHour: { remainingPct: 90, resetTime: '2026-12-23T21:30:00Z' },
+    },
+    {
+      id: 'acct-c', state: 'active',
+      weekly: { remainingPct: 85, resetTime: '2026-12-27T12:00:00Z' },
+      fiveHour: { remainingPct: 100, resetTime: '2026-12-23T21:30:00Z' },
+    },
+    {
+      id: 'acct-d', state: 'active', owner_locked: true, quotaPct: 100,
+    },
+  ];
+  // Within 25pp headroom gap, acct-b resets sooner (25 Dec vs 27 Dec) so it drains first
+  const pick1 = selectBestAccount(accounts, { now });
+  assert.equal(pick1.blocked, false);
+  assert.equal(pick1.account.id, 'acct-b');
+
+  // Flipping acct-b to reserve immediately locks it out too -> picks acct-c
+  const flipped = accounts.map(a => a.id === 'acct-b' ? { ...a, state: 'reserve' } : a);
+  const pick2 = selectBestAccount(flipped, { now });
+  assert.equal(pick2.account.id, 'acct-c');
+
+  // When all active accounts are exhausted, reserve is refused without confirmReserve
+  const allActiveOut = accounts.map(a => a.state === 'active' ? { ...a, weekly: { remainingPct: 0, resetTime: '2026-12-26T12:00:00Z' }, fiveHour: { remainingPct: 90 } } : a);
+  const blocked = selectBestAccount(allActiveOut, { now });
+  assert.equal(blocked.blocked, true);
+  assert.equal(blocked.account, null);
+  assert.equal(blocked.candidate.id, 'acct-a');
+
+  // With confirmReserve: true, reserve account is allowed (never owner_locked acct-d)
+  const confirmed = selectBestAccount(allActiveOut, { now, confirmReserve: true });
+  assert.equal(confirmed.blocked, false);
+  assert.equal(confirmed.account.id, 'acct-a');
 });

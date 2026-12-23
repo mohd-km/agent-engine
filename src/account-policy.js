@@ -51,3 +51,75 @@ export function updateProfile(profiles, account, state) {
     return { ...profile, state };
   });
 }
+
+function poolResetMs(account) {
+  const src = account?.weekly || account;
+  const ms = Number(src?.resetMs) || (src?.resetTime ? Date.parse(src.resetTime) : 0);
+  return Number.isFinite(ms) && ms > 0 ? ms : Infinity;
+}
+
+function poolHeadroomPct(account, now) {
+  if (account?.weekly || account?.fiveHour) {
+    const winPct = w => {
+      if (!w || typeof w !== 'object') return null;
+      const ms = Number(w.resetMs) || (w.resetTime ? Date.parse(w.resetTime) : 0);
+      if (Number.isFinite(ms) && ms > 0 && ms <= now) return 100;
+      if (w.disabled) return 0;
+      const raw = w.remainingPct ?? w.quotaPct;
+      return Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : null;
+    };
+    const w = winPct(account.weekly);
+    const f = winPct(account.fiveHour);
+    if (w !== null && f !== null) return Math.min(w, f);
+    return w !== null ? w : f;
+  }
+  const raw = account?.quotaPct ?? account?.remainingPct;
+  return Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : null;
+}
+
+/**
+ * Select the best account generically by state ('active' before 'reserve', never 'locked').
+ * Active accounts rank by effective headroom = min(5h, weekly) and soonest weekly reset.
+ * Any account in state === 'reserve' is strictly blocked while any active account has headroom,
+ * and requires confirmReserve === true even when all active accounts are exhausted or cooling.
+ */
+export function selectBestAccount(accounts = [], { now = Date.now(), confirmReserve = false } = {}) {
+  const usable = accounts.filter(acc => {
+    const st = accountState(acc, now);
+    if (st === 'locked' || acc.cooling || acc.held || acc.limited) return false;
+    const pct = poolHeadroomPct(acc, now);
+    return pct === null || pct > 0;
+  });
+  const sortPool = list => [...list].sort((a, b) => {
+    const pa = poolHeadroomPct(a, now);
+    const pb = poolHeadroomPct(b, now);
+    const lowDiff = Number(pa !== null && pa < 15) - Number(pb !== null && pb < 15);
+    if (lowDiff !== 0) return lowDiff;
+    if (pa !== null && pb !== null) {
+      if (Math.abs(pa - pb) <= 25) {
+        const ra = poolResetMs(a);
+        const rb = poolResetMs(b);
+        if (ra !== rb) return ra - rb;
+      } else {
+        return pb - pa;
+      }
+    }
+    return (pb ?? -1) - (pa ?? -1);
+  });
+
+  const active = sortPool(usable.filter(acc => accountState(acc, now) === 'active'));
+  if (active.length) return { account: active[0], state: 'active', blocked: false };
+
+  const reserve = sortPool(usable.filter(acc => accountState(acc, now) === 'reserve'));
+  if (!reserve.length) return { account: null, state: null, blocked: true, reason: 'No active or reserve accounts available.' };
+  if (!confirmReserve) {
+    return {
+      account: null,
+      candidate: reserve[0],
+      state: 'reserve',
+      blocked: true,
+      reason: `Refusing to select reserve account ${reserve[0].id} without confirmReserve.`,
+    };
+  }
+  return { account: reserve[0], state: 'reserve', blocked: false };
+}
