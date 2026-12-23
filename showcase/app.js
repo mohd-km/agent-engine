@@ -89,7 +89,7 @@ function classifyPrompt(rawText) {
   const DEPENDENT_STEP_RX = /\b(?:and then|then)\s+(?:check|verify|update|run|fix|create|test|deploy)\b/i;
 
   let tier = 'Fast';
-  let tierWhy = 'short direct request (0 ms rule)';
+  let tierWhy = 'short direct request';
 
   const hasComplexAttachment = Boolean(attachToggle && attachToggle.checked);
 
@@ -270,7 +270,7 @@ function runTrailAuditDemo() {
       action: 'Use saved data or a local model for this task'
     },
     {
-      pattern: 'queue :: high server load holds (cap 10)',
+      pattern: 'jobs waiting for server capacity',
       count: 14,
       action: 'Route routine lookups to Light Lane (cap 16) or 0-token fast read'
     }
