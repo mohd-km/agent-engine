@@ -1,3 +1,4 @@
+import { childEnvironment, inferenceStates } from './inference-policy.js';
 import { accountState } from './account-policy.js';
 import http from 'node:http';
 import os from 'node:os';
@@ -16,7 +17,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
   if (!token) throw new Error('WORKER_TOKEN is required');
   if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) throw new Error('Invalid worker concurrency');
   if (!['cloud', 'pc', 'local'].includes(kind)) throw new Error('Invalid worker kind');
-  const apis = inferenceProviders ?? configuredProviders();
+  const apis = () => inferenceProviders ?? configuredProviders();
   const tokenBank = createDualTokenBank({ frontier_pool });
   let active = 0;
   const send = (res, status, body) => { res.writeHead(status, {'content-type':'application/json', 'cache-control':'no-store'}); res.end(JSON.stringify(body)); };
@@ -43,7 +44,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
           maxConcurrency,
           capabilities:{
             clis:clis.map(c=>cliName(c.name)).filter(name => enabled(providerStates, 'cli:' + name) && accountState(blueprints?.[name] ?? {}) !== 'locked'),
-            providers:apis.filter(p => enabled(providerStates, p.id) && accountState(p) !== 'locked').map(p=>p.id),
+            providers:apis().filter(p => enabled(providerStates, p.id) && accountState(p) !== 'locked').map(p=>p.id),
           },
         });
       }
@@ -55,7 +56,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
         let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 1024*1024) return send(res,413,{error:'Request too large'}); }
         let job; try { job=JSON.parse(body); } catch { return send(res,400,{error:'Invalid JSON'}); }
         if (!job || typeof job.prompt !== 'string' || !job.prompt.trim()) return send(res,400,{error:'A prompt is required'});
-        const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates: defaults, accountFile, scorecard, headroom, inferenceProviders: apis, tokenBank, ledger, pool, readSources, blueprints, kind, detect, run });
+        const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates: defaults, accountFile, scorecard, headroom, inferenceProviders: apis(), tokenBank, ledger, pool, readSources, blueprints, kind, detect, run });
         return send(res,200,{result});
       } finally { active--; }
     } catch (e) { if (!res.headersSent) send(res,500,{error:e.message}); }
@@ -64,6 +65,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
   return server;
 }
 function enabled(states, id) {
+  if (inferenceStates(process.env)[id] === 'off') return false;
   const policy = states?.[id];
   return policy !== false && (typeof policy !== 'object' || accountState(policy) !== 'locked');
 }
@@ -107,7 +109,7 @@ export async function executeJob(job, workspace, {
     commands.add(cli.executable);
     return [{
       ...specs[name], ...providerStates?.[id], id, type: 'cli', capabilities: CLI_CAPABILITIES[name] ?? [],
-      run: async prompt => (await run(prompt, { workspace, timeoutMs: cliTimeoutMs, command: cli.name })).stdout,
+      run: async prompt => (await run(prompt, { workspace, timeoutMs: cliTimeoutMs, command: cli.name, env: childEnvironment(process.env, providerStates) })).stdout,
     }];
   }), { engine });
 

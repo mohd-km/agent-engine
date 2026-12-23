@@ -28,7 +28,7 @@ export function createDualTokenBank({ now = Date.now, frontier_pool = [] } = {})
       const cursor = rotated[role];
       if (!cursor) throw new Error('Unknown inference role');
       const buckets = new Map();
-      const eligible = providers.filter(p => !p.owner_locked && p.subscription_policy !== 'owner_locked' &&
+      const eligible = providers.filter(p => !p.ownerLocked && !p.owner_locked && p.subscription_policy !== 'owner_locked' &&
         p.subscription_status !== 'dormant' && !p.held && !p.cooling && !p.limited &&
         !p.expired && !p.pendingSignIn && !p.locked && (!p.tiers || p.tiers.includes(role)) &&
         ['active', 'reserve'].includes(p.state ?? 'active'));

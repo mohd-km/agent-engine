@@ -12,7 +12,7 @@ export function accountState(account, now = Date.now()) {
 }
 
 export function ownerLocked(account) {
-  return account?.owner_locked === true || account?.subscription_policy === 'owner_locked';
+  return account?.ownerLocked === true || account?.owner_locked === true || account?.subscription_policy === 'owner_locked';
 }
 
 export function assertMutable(account) {

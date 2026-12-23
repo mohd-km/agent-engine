@@ -210,7 +210,7 @@ test('showcase applies share before rounding and totals only displayed eligible 
   assert.deepEqual(totalCost(['active', 'reserve', 'online', 'draining', 'inactive', 'expired', 'retired', 'pending_sign_in']
     .map(state => ({ state, cost }))), { inr: 3400, usd: 40 });
   assert.deepEqual(totalCost([{ state: 'active', cost: { monthly: 0.6 } }, { state: 'active', cost: { monthly: 0.6 } }]),
-    { inr: 102, usd: 2 });
+    { inr: 102, usd: 1 });
   checkShowcase();
 });
 

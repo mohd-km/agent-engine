@@ -1,3 +1,6 @@
+import { prefixes, inferenceStates, validateModel } from './inference-policy.js';
+export * from './inference-policy.js';
+export * from './engine-cost.js';
 import { accountState, sharedWatch } from './account-policy.js';
 export { accountState, sharedWatch };
 export { ownerLocked, updateProfile } from './account-policy.js';
@@ -437,7 +440,7 @@ function readText(items) {
 }
 
 export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, baseUrl, discover = false,
-  freeCredit, quotaFamilies, telemetry, agentic = false, owner_locked, subscription_policy, subscription_status, state, fetcher = globalThis.fetch, timeoutMs = 120_000 }) {
+  freeCredit, quotaFamilies, telemetry, agentic = false, policyEnv = process.env, ownerLocked, owner_locked = ownerLocked, subscription_policy, subscription_status, state, fetcher = globalThis.fetch, timeoutMs = 120_000 }) {
   const models = { fast: fastModel, think: thinkModel };
   const ollama = id === 'ollama';
   const base = baseUrl || (id === 'openai' && 'https://api.openai.com/v1') || compatibleUrls.get(id) || (ollama && 'http://127.0.0.1:11434/api/generate');
@@ -451,6 +454,7 @@ export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, ba
     agentic: agentic && !['groq', 'cloudflare_ai'].includes(id), families: models, freeCredit, quotaFamilies,
     async run(prompt, tier, { timeoutMs: requestTimeout, history = [], json = false, onUsage } = {}) {
       if (accountState({ owner_locked, subscription_policy, subscription_status, state }) === 'locked' || accountState(this ?? {}) === 'locked') throw Object.assign(new Error('Account locked'), { noUsage: true });
+      if (inferenceStates(policyEnv)[id] === "off") throw Object.assign(new Error("Disabled by inference policy"), { noUsage: true });
       let model = models[tier];
       if (!model && canDiscover) {
         try {
@@ -461,6 +465,7 @@ export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, ba
         }
       }
       if (!model) throw Object.assign(new Error('No model available for this tier'), { noUsage: true });
+      if (prefixes.has(id)) validateModel(policyEnv, id, model, canDiscover ? { [tier]: model } : models);
       const headers = { 'content-type': 'application/json' };
       const messages = [...history.map(message =>
         id === 'cloudflare_ai' && message.tool_calls && message.content === null
@@ -563,19 +568,8 @@ export function remoteNode({ id, kind = 'cloud', tags = [], concurrency = 1, url
   };
 }
 export function configuredProviders(env = process.env, { fetcher = globalThis.fetch } = {}) {
-  const providers = [
-    ['openai', 'OPENAI'],
-    ['anthropic', 'ANTHROPIC'],
-    ['gemini', 'GEMINI'],
-    ['openrouter', 'OPENROUTER'],
-    ['vercel-gateway', 'AI_GATEWAY'],
-    ['cloudflare_ai', 'CLOUDFLARE_AI'],
-    ['nvidia', 'NVIDIA'],
-    ['groq', 'GROQ'],
-    ['sambanova', 'SAMBANOVA'],
-    ['openai-compatible', 'OPENAI_COMPATIBLE'],
-    ['cloud-node', 'CLOUD_NODE'],
-  ].flatMap(([id, prefix]) => {
+  const states = inferenceStates(env);
+  const providers = [...prefixes].filter(([id]) => id !== 'ollama' && states[id] !== 'off').flatMap(([id, prefix]) => {
     const key = env[`${prefix}_API_KEY`]?.trim();
     const fastModel = env[`${prefix}_FAST_MODEL`]?.trim();
     const thinkModel = env[`${prefix}_THINK_MODEL`]?.trim();
@@ -583,18 +577,20 @@ export function configuredProviders(env = process.env, { fetcher = globalThis.fe
     if (!key || (['openai-compatible', 'cloud-node', 'cloudflare_ai'].includes(id) && !baseUrl) ||
         (!fastModel && !thinkModel && env[`${prefix}_DISCOVER_MODELS`] === '0')) return [];
     if (!fastModel && !thinkModel && ['anthropic', 'gemini'].includes(id)) return [];
-    return [apiProvider({ id, key, fastModel, thinkModel, baseUrl, fetcher,
+    return [apiProvider({ id, policyEnv: env, key, fastModel, thinkModel, baseUrl, fetcher,
       discover: (compatibleUrls.has(id) || id === 'openai') && (env[`${prefix}_DISCOVER_MODELS`] === '1' ||
         (!fastModel && !thinkModel && env[`${prefix}_DISCOVER_MODELS`] !== '0')),
       freeCredit: configuredCredit(env, prefix),
     })];
   });
   if (env.OLLAMA_MODEL || env.OLLAMA_URL || env.OLLAMA_DISCOVER_MODELS === '1') {
-    providers.push(apiProvider({ id: 'ollama', fastModel: env.OLLAMA_MODEL,
+    providers.push(apiProvider({ id: "ollama", policyEnv: env, fastModel: env.OLLAMA_MODEL,
       thinkModel: env.OLLAMA_THINK_MODEL ?? env.OLLAMA_MODEL, baseUrl: env.OLLAMA_URL, fetcher,
       discover: env.OLLAMA_DISCOVER_MODELS === '1' || (!env.OLLAMA_MODEL && env.OLLAMA_DISCOVER_MODELS !== '0') }));
   }
-  return providers;
+  return providers.filter(p => states[p.id] !== 'off')
+    .map(p => Object.assign(p, { state: states[p.id] ?? p.state }))
+    .sort((a, b) => Number(a.state === 'reserve') - Number(b.state === 'reserve'));
 }
 
 export async function registerNode(action, id, patch, { file = process.env.NODES_CONFIG || 'nodes.json' } = {}) {
