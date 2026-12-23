@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 export const cliName = command => path.basename(command).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
 
-const names = ['claude', 'codex', 'gemini', 'agy'];
+const names = ['claude', 'codex', 'gemini', 'agy', 'opencode'];
 export async function findExecutable(command, env = process.env) {
   const extensions = process.platform === 'win32' ? (env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
   const dirs = command.includes('/') || command.includes('\\') ? [''] : (env.PATH || '').split(path.delimiter).filter(Boolean);
@@ -41,7 +41,7 @@ export async function runCli(prompt, { workspace = process.cwd(), timeoutMs = 12
   const cli = command ? { name: command, executable: await findExecutable(command, env) } : (await detectClis(env))[0];
   if (!cli?.executable) throw new Error('No coding CLI found on PATH');
   const name = cliName(cli.name);
-  const args = name === 'codex' ? ['exec', '-'] : ['claude', 'gemini', 'agy'].includes(name) ? ['-p', prompt] : [];
+  const args = name === 'opencode' ? ['run', '--dir', path.resolve(workspace)] : name === 'codex' ? ['exec', '-'] : ['claude', 'gemini', 'agy'].includes(name) ? ['-p', prompt] : [];
   const [binary, invocationArgs] = cliInvocation(cli.executable, args);
   return await new Promise((resolve, reject) => {
     const child = spawn(binary, invocationArgs, { cwd: workspace, env, shell: false, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsVerbatimArguments: binary === 'cmd.exe' });

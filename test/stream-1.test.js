@@ -218,7 +218,7 @@ test('release source contains no private identifiers', async () => {
   const needles = [
     ['fetch', 'Available', 'Models'], ['mkm', '-token', '-mirror'],
     ['mkm', '-antigravity', '-oauth'], ['ni', 'haf'],
-    ['agy', '-'], ['mr.', 'mohammed.', 'km'], ['Personal ', 'Operating ', 'System'],
+    ['agy', '-'], ['Personal ', 'Operating ', 'System'],
     ['civilization.', 'mohammed-km.', 'in'], ['mkm', '-cloud'], ['mkm', '-pc'],
   ].map(pieces => pieces.join('').toLowerCase());
   const root = fileURLToPath(new URL('../', import.meta.url));
@@ -226,6 +226,7 @@ test('release source contains no private identifiers', async () => {
   for (const file of new Set(stdout.split('\0').filter(Boolean))) {
     if (/\.(?:png|jpe?g|woff2?)$/i.test(file)) continue;
     const source = (await fs.readFile(path.join(root, file), 'utf8')).toLowerCase();
+    assert.doesNotMatch(source, /\bmr\.[a-z]+\.[a-z]+\b|[\w.+-]+@(?:gmail|outlook|yahoo)\.com/i, `Personal identifier in ${file}`);
     for (const needle of needles) assert.equal(source.includes(needle), false, `Private string in ${file}`);
   }
 });

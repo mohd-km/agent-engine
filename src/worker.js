@@ -1,28 +1,30 @@
+import { accountState } from './account-policy.js';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { runtimeOptions, isDeterministicRead } from './runtime-options.js';
+import { accountPolicies, runtimeOptions, isDeterministicRead } from './runtime-options.js';
 import { cliName, detectClis, runCli } from './cli-runner.js';
-import { route, engineDirective, classifyCapability, configuredProviders, createDualTokenBank, failover, loadEnv, checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes, preferCapability, Ledger, resolveTier0, WarmWorkerPool } from './index.js';
+import { orderProviders, route, engineDirective, classifyCapability, configuredProviders, createDualTokenBank, failover, loadEnv, checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes, preferCapability, Ledger, resolveTier0, WarmWorkerPool } from './index.js';
 
 // Default strengths of locally installed coding tools.
 const CLI_CAPABILITIES = { claude: ['code_heavy', 'long_doc'], codex: ['code_heavy'], gemini: ['visual_ui', 'long_doc'], agy: ['visual_ui', 'long_doc'] };
 
-export function createWorker({ token = process.env.WORKER_TOKEN, workspace = process.env.WORKSPACE || process.cwd(), maxConcurrency = Number(process.env.WORKER_CONCURRENCY || 1), execute, providerStates, inferenceProviders, ledger, pool = new WarmWorkerPool(), readSources,
+export function createWorker({ token = process.env.WORKER_TOKEN, workspace = process.env.WORKSPACE || process.cwd(), maxConcurrency = Number(process.env.WORKER_CONCURRENCY || 1), execute, providerStates: defaults, accountFile, frontier_pool, scorecard, headroom, inferenceProviders, ledger, pool = new WarmWorkerPool(), readSources,
   blueprints, kind = process.env.WORKER_KIND || 'cloud', detect = detectClis, run = runCli } = {}) {
   if (!token) throw new Error('WORKER_TOKEN is required');
   if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) throw new Error('Invalid worker concurrency');
   if (!['cloud', 'pc', 'local'].includes(kind)) throw new Error('Invalid worker kind');
   const apis = inferenceProviders ?? configuredProviders();
-  const tokenBank = createDualTokenBank();
+  const tokenBank = createDualTokenBank({ frontier_pool });
   let active = 0;
   const send = (res, status, body) => { res.writeHead(status, {'content-type':'application/json', 'cache-control':'no-store'}); res.end(JSON.stringify(body)); };
   const authorized = value => { const a = Buffer.from(value || ''), b = Buffer.from(`Bearer ${token}`); return a.length === b.length && timingSafeEqual(a,b); };
   const server = http.createServer(async (req,res) => {
     try {
       if (req.method === 'GET' && req.url === '/health') {
+        const providerStates = await accountPolicies(accountFile, defaults);
         const clis = await detect();
         const heavyLoadCap = Number(process.env.HEAVY_LOAD_CAP);
         const lightLoadCap = Number(process.env.LIGHT_LOAD_CAP);
@@ -40,8 +42,8 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
           active,
           maxConcurrency,
           capabilities:{
-            clis:clis.map(c=>cliName(c.name)).filter(name => enabled(providerStates, 'cli:' + name)),
-            providers:apis.filter(p => enabled(providerStates, p.id)).map(p=>p.id),
+            clis:clis.map(c=>cliName(c.name)).filter(name => enabled(providerStates, 'cli:' + name) && accountState(blueprints?.[name] ?? {}) !== 'locked'),
+            providers:apis.filter(p => enabled(providerStates, p.id) && accountState(p) !== 'locked').map(p=>p.id),
           },
         });
       }
@@ -53,7 +55,7 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
         let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 1024*1024) return send(res,413,{error:'Request too large'}); }
         let job; try { job=JSON.parse(body); } catch { return send(res,400,{error:'Invalid JSON'}); }
         if (!job || typeof job.prompt !== 'string' || !job.prompt.trim()) return send(res,400,{error:'A prompt is required'});
-        const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates, inferenceProviders: apis, tokenBank, ledger, pool, readSources, blueprints, kind, detect, run });
+        const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates: defaults, accountFile, scorecard, headroom, inferenceProviders: apis, tokenBank, ledger, pool, readSources, blueprints, kind, detect, run });
         return send(res,200,{result});
       } finally { active--; }
     } catch (e) { if (!res.headersSent) send(res,500,{error:e.message}); }
@@ -62,15 +64,17 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
   return server;
 }
 function enabled(states, id) {
-  return states?.[id] !== false;
+  const policy = states?.[id];
+  return policy !== false && (typeof policy !== 'object' || accountState(policy) !== 'locked');
 }
 
 const processTokenBank = createDualTokenBank();
 
 export async function executeJob(job, workspace, {
-  providerStates, inferenceProviders, ledger = new Ledger(), pool, readSources, blueprints,
+  providerStates: defaults, accountFile, scorecard, headroom, inferenceProviders, ledger = new Ledger(), pool, readSources, blueprints,
   tokenBank = processTokenBank, kind = 'local', detect = detectClis, run = runCli,
 } = {}) {
+  const providerStates = await accountPolicies(accountFile, defaults);
   const { engine, named } = job.engine === undefined
     ? engineDirective(job.prompt)
     : engineDirective('', job.engine);
@@ -82,10 +86,11 @@ export async function executeJob(job, workspace, {
 
   const timeoutMs = job.timeoutMs ?? 120_000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3600_000) throw new Error('Invalid timeout');
-  const options = { ledger, mode: tier, engine, pool, tokenBank, timeoutMs: Math.min(timeoutMs, 15_000) };
+  const options = { scorecard, headroom, agentic: job.agentic === true, ledger, mode: tier, engine, pool, tokenBank, timeoutMs: Math.min(timeoutMs, 15_000) };
   const cliTimeoutMs = !named && tier === 'fast' ? Math.min(timeoutMs, 30_000) : timeoutMs;
-  const apis = () => (inferenceProviders ?? configuredProviders()).filter(provider => enabled(providerStates, provider.id));
-  if (engine === 'inference') return (await failover(apis(), job.prompt, options)).result;
+  const apis = () => (inferenceProviders ?? configuredProviders()).filter(provider => enabled(providerStates, provider.id))
+    .map(provider => providerStates?.[provider.id]?.state === 'reserve' ? { ...provider, state: 'reserve' } : provider);
+  if (engine === 'inference') return (await failover(apis(), job.prompt, { ...options, mode: job.autoTier ? 'auto' : job.mode ?? 'auto' })).result;
 
   const { capability } = classifyCapability(job.prompt, job.capability ?? 'auto');
   const installed = await detect();
@@ -93,7 +98,7 @@ export async function executeJob(job, workspace, {
   const commands = new Set();
   const names = new Set();
   const health = { freeBytes: os.freemem(), freeDiskBytes: await workspaceFreeDiskBytes(workspace) };
-  const clis = installed.flatMap(cli => {
+  const clis = orderProviders(installed.flatMap(cli => {
     const name = cliName(cli.name);
     const id = 'cli:' + name;
     if ((named && name !== engine) || names.has(name) || commands.has(cli.executable) || !enabled(providerStates, id) ||
@@ -101,10 +106,10 @@ export async function executeJob(job, workspace, {
     names.add(name);
     commands.add(cli.executable);
     return [{
-      id, type: 'cli', capabilities: CLI_CAPABILITIES[name] ?? [],
+      ...specs[name], ...providerStates?.[id], id, type: 'cli', capabilities: CLI_CAPABILITIES[name] ?? [],
       run: async prompt => (await run(prompt, { workspace, timeoutMs: cliTimeoutMs, command: cli.name })).stdout,
     }];
-  });
+  }), { engine });
 
   if (tier === 'think') {
     if (!clis.length) throw new Error('No eligible coding CLI available');

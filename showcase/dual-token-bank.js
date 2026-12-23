@@ -1,7 +1,18 @@
 /** Process-local routing and accounting for explicitly supplied API credit grants. */
-export function createDualTokenBank({ now = Date.now } = {}) {
+export function createDualTokenBank({ now = Date.now, frontier_pool = [] } = {}) {
   const rotated = { fast: new Map(), think: new Map() };
   const consumed = new Map();
+  const completed = { fast: new Map(), think: new Map() };
+  const reservations = new WeakMap();
+  const ring = [...new Set(frontier_pool)];
+
+  // All cursor changes are synchronous inside a worker. Admission spreads parallel
+  // requests, while completion commits only the provider that actually answered.
+  function nextRoundRobinRank(group, last) {
+    const ids = [...new Set([...ring, ...group.map(p => p.id)])];
+    const start = (ids.indexOf(last) + 1) % ids.length;
+    return new Map(ids.map((id, i) => [id, (i - start + ids.length) % ids.length]));
+  }
 
   function creditFor(provider) {
     const grant = provider.freeCredit;
@@ -13,23 +24,37 @@ export function createDualTokenBank({ now = Date.now } = {}) {
   }
 
   return {
-    order(providers, role, estimatedTokens = 1) {
+    order(providers, role, estimatedTokens = 1, previous) {
       const cursor = rotated[role];
       if (!cursor) throw new Error('Unknown inference role');
       const buckets = new Map();
-      for (const provider of providers) {
-        if (provider.tiers && !provider.tiers.includes(role)) continue;
+      const eligible = providers.filter(p => !p.owner_locked && p.subscription_policy !== 'owner_locked' &&
+        p.subscription_status !== 'dormant' && !p.held && !p.cooling && !p.limited &&
+        !p.expired && !p.pendingSignIn && !p.locked && (!p.tiers || p.tiers.includes(role)) &&
+        ['active', 'reserve'].includes(p.state ?? 'active'));
+      const active = eligible.filter(p => p.state !== 'reserve');
+      for (const provider of active.length ? active : eligible) {
         const credit = creditFor(provider);
         const expiry = credit?.remaining >= estimatedTokens ? credit.expiresAt : Infinity;
         if (!buckets.has(expiry)) buckets.set(expiry, []);
         buckets.get(expiry).push(provider);
       }
       return [...buckets].sort(([a], [b]) => a - b).flatMap(([expiry, group], bucketIndex) => {
-        const last = cursor.get(expiry);
-        const start = (group.findIndex(provider => provider.id === last) + 1) % group.length;
-        if (bucketIndex === 0) cursor.set(expiry, group[start].id);
-        return [...group.slice(start), ...group.slice(0, start)];
+        const rank = nextRoundRobinRank(group, previous ?? cursor.get(expiry) ?? completed[role].get(expiry));
+        group.sort((a, b) => rank.get(a.id) - rank.get(b.id));
+        if (bucketIndex === 0) {
+          cursor.set(expiry, group[0].id);
+          const slots = reservations.get(group[0]) ?? {};
+          slots[role] = expiry;
+          reservations.set(group[0], slots);
+        }
+        return group;
       });
+    },
+    recordTier(role, provider) {
+      const expiry = reservations.get(provider)?.[role] ?? Infinity;
+      completed[role].set(expiry, provider.id);
+      if (rotated[role].get(expiry) === provider.id) rotated[role].delete(expiry);
     },
     reserve(provider, estimatedTokens) {
       const credit = creditFor(provider);

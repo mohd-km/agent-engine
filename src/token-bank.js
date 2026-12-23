@@ -1,152 +1,24 @@
-/**
- * OpenCode Inner Token Bank (13 providers / 27 models) + Live Quota Headroom Feed
- * for the Level 1-4 Adaptive Swarm Ladder.
- *
- * Sanitized portable reference implementation derived from MKM's production
- * mkm-opencode-router.cjs and mkm-civilization.cjs routing logic.
- */
+import { accountState } from './account-policy.js';
 
 const HALF_LIFE_MS = 14 * 86_400_000;
 const QUARANTINE_CONSECUTIVE_FAILS = 3;
 const QUARANTINE_TTL_MS = 6 * 3_600_000;
 
 export const INNER_TOKEN_BANK_PROVIDERS = Object.freeze({
-  groq: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'Groq Free Tier',
-    models: Object.freeze([
-      { id: 'groq/openai/gpt-oss-120b', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0 },
-      { id: 'groq/qwen/qwen3.8-27b', tier: 'fast', quality: 'medium', tools: true, usdPer1M: 0 },
-      { id: 'groq/openai/gpt-oss-20b', tier: 'fast', quality: 'low', tools: false, usdPer1M: 0 },
-    ]),
-  }),
-  google: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'Google AI Studio Free Tier',
-    models: Object.freeze([
-      { id: 'google/gemini-3.5-flash-lite', tier: 'fast', quality: 'medium', tools: true, usdPer1M: 0 },
-    ]),
-  }),
-  cloudflare_ai: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'Cloudflare Workers AI',
-    models: Object.freeze([
-      { id: 'cloudflare_ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0 },
-      { id: 'cloudflare_ai/@cf/qwen/qwen2.5-coder-32b-instruct', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0 },
-    ]),
-  }),
-  openrouter: Object.freeze({
-    tier: 1,
-    costClass: 'free_and_capped_reserve',
-    name: 'OpenRouter (Free + Capped Reserve)',
-    models: Object.freeze([
-      { id: 'openrouter/openrouter/free', tier: 'fast', quality: 'medium', tools: false, usdPer1M: 0 },
-      { id: 'openrouter_budget/deepseek/deepseek-v4-flash', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0.14 },
-      { id: 'openrouter_budget/amazon/nova-lite-v1', tier: 'fast', quality: 'medium', tools: true, usdPer1M: 0.12 },
-      { id: 'openrouter_budget/deepseek/deepseek-v3.2', tier: 'think', quality: 'frontier', tools: true, usdPer1M: 0.55 },
-      { id: 'openrouter_budget/qwen/qwen3-coder', tier: 'think', quality: 'frontier', tools: true, usdPer1M: 0.50 },
-    ]),
-  }),
-  sambanova: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'SambaNova Free Tier',
-    models: Object.freeze([
-      { id: 'sambanova/gpt-oss-120b', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0 },
-      { id: 'sambanova/gemma-4-31B-it', tier: 'fast', quality: 'medium', tools: false, usdPer1M: 0 },
-    ]),
-  }),
-  cerebras: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'Cerebras Free Tier',
-    models: Object.freeze([
-      { id: 'cerebras/llama-3.3-70b', tier: 'fast', quality: 'medium', tools: false, usdPer1M: 0 },
-    ]),
-  }),
-  huggingface: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'Hugging Face Inference Router',
-    models: Object.freeze([
-      { id: 'huggingface/Qwen/Qwen2.5-Coder-32B-Instruct', tier: 'fast', quality: 'medium', tools: false, usdPer1M: 0 },
-    ]),
-  }),
-  nvidia: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'NVIDIA NIM Inference',
-    models: Object.freeze([
-      { id: 'nvidia/meta/llama-3.3-70b-instruct', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0 },
-      { id: 'nvidia/qwen/qwen2.5-coder-32b-instruct', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0 },
-    ]),
-  }),
-  requesty: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'Requesty Multi-Model Router',
-    models: Object.freeze([
-      { id: 'requesty/smart/fast', tier: 'fast', quality: 'medium', tools: true, usdPer1M: 0 },
-    ]),
-  }),
-  sarvam: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'Sarvam AI Inference',
-    models: Object.freeze([
-      { id: 'sarvam/sarvam-m', tier: 'fast', quality: 'medium', tools: false, usdPer1M: 0 },
-    ]),
-  }),
-  github: Object.freeze({
-    tier: 1,
-    costClass: 'free',
-    name: 'GitHub Models Free Tier',
-    models: Object.freeze([
-      { id: 'github/openai/gpt-4o-mini', tier: 'fast', quality: 'low', tools: false, usdPer1M: 0 },
-    ]),
-  }),
-  ollama: Object.freeze({
-    tier: 1,
-    costClass: 'local',
-    name: 'Local Ollama (Open-Weight)',
-    models: Object.freeze([
-      { id: 'ollama/qwen3:8b', tier: 'fast', quality: 'low', tools: false, usdPer1M: 0 },
-    ]),
-  }),
-  vercel_gateway: Object.freeze({
-    tier: 2,
-    costClass: 'gateway_free_credit',
-    name: 'Vercel AI Gateway (Monthly Free Credit)',
-    models: Object.freeze([
-      { id: 'vercel_gateway/deepseek/deepseek-v4.1-flash', tier: 'fast', quality: 'high', tools: true, usdPer1M: 0.14 },
-      { id: 'vercel_gateway/amazon/nova-2-lite', tier: 'fast', quality: 'medium', tools: true, usdPer1M: 0.12 },
-      { id: 'vercel_gateway/meta/llama-4-scout', tier: 'fast', quality: 'medium', tools: true, usdPer1M: 0.15 },
-      { id: 'vercel_gateway/deepseek/deepseek-v3.2', tier: 'think', quality: 'frontier', tools: true, usdPer1M: 0.55 },
-      { id: 'vercel_gateway/alibaba/qwen3-coder-next', tier: 'think', quality: 'frontier', tools: true, usdPer1M: 0.60 },
-      { id: 'vercel_gateway/alibaba/qwen3.7-plus', tier: 'think', quality: 'frontier', tools: true, usdPer1M: 0.80 },
-    ]),
-  }),
+  opencode: { dynamic_models: true, agentic: true },
+  vercel_gateway: { dynamic_models: true, agentic: true },
+  openrouter_budget: { dynamic_models: true, agentic: true },
+  groq: { dynamic_models: true, agentic: false },
+  cloudflare_ai: { dynamic_models: true, agentic: false },
 });
 
-export function summarizeInnerTokenBank() {
-  const providerIds = Object.keys(INNER_TOKEN_BANK_PROVIDERS);
-  const models = providerIds.flatMap(providerId =>
-    INNER_TOKEN_BANK_PROVIDERS[providerId].models.map(m => ({
-      ...m,
-      provider: providerId,
-      providerTier: INNER_TOKEN_BANK_PROVIDERS[providerId].tier,
-      costClass: INNER_TOKEN_BANK_PROVIDERS[providerId].costClass,
-    })),
-  );
-  return {
-    providerCount: providerIds.length,
-    modelCount: models.length,
-    providers: providerIds,
-    models,
-  };
+export function summarizeInnerTokenBank(catalog = {}) {
+  const providerIds = [...new Set([...Object.keys(INNER_TOKEN_BANK_PROVIDERS), ...Object.keys(catalog)])];
+  const models = providerIds.flatMap(provider => (catalog[provider] ?? []).map(model => ({
+    ...model, provider,
+    agentic: INNER_TOKEN_BANK_PROVIDERS[provider]?.agentic !== false && model.agentic === true,
+  })));
+  return { providerCount: providerIds.length, modelCount: models.length, providers: providerIds, models };
 }
 
 export function scoreInnerTokenBankTelemetry(events = [], { now = Date.now() } = {}) {
@@ -157,11 +29,13 @@ export function scoreInnerTokenBankTelemetry(events = [], { now = Date.now() } =
     const weight = Math.pow(0.5, ageMs / HALF_LIFE_MS);
     const cur = byModel.get(ev.model) || {
       model: ev.model,
-      weightedTotal: 0,
+      runs: 0, clean: 0, weightedTotal: 0,
       weightedOk: 0,
       consecutiveFails: 0,
       lastFailAt: 0,
     };
+    cur.runs++;
+    if (ev.ok && ev.firstPass !== false && !ev.retries) cur.clean++;
     cur.weightedTotal += weight;
     if (ev.ok) {
       cur.weightedOk += weight;
@@ -178,6 +52,8 @@ export function scoreInnerTokenBankTelemetry(events = [], { now = Date.now() } =
     scorecard[model] = {
       passRatePct: row.weightedTotal > 0 ? Math.round((row.weightedOk / row.weightedTotal) * 100) : 100,
       consecutiveFails: row.consecutiveFails,
+      cleanFirstPassPct: 100 * row.clean / row.runs,
+      demoted: row.clean / row.runs < 0.85,
       quarantined,
     };
   }
@@ -186,22 +62,23 @@ export function scoreInnerTokenBankTelemetry(events = [], { now = Date.now() } =
 
 export function selectInnerTokenBankRoute({
   profile = 'stateless_fast',
+  catalog = {},
   requireTools = false,
   freeOnly = false,
   configuredProviders = null,
   events = [],
   now = Date.now(),
 } = {}) {
-  const { models } = summarizeInnerTokenBank();
+  const { models } = summarizeInnerTokenBank(catalog);
   const scorecard = scoreInnerTokenBankTelemetry(events, { now });
   const allowed = configuredProviders ? new Set(configuredProviders) : null;
 
   const filtered = models.filter(m => {
     if (allowed && !allowed.has(m.provider)) return false;
-    if (requireTools && !m.tools) return false;
+    if ((requireTools || profile === 'heavy_code') && (!m.tools || !m.agentic)) return false;
     if (freeOnly && m.usdPer1M > 0) return false;
     if (profile === 'heavy_code' && m.quality === 'low') return false;
-    if (scorecard[m.id]?.quarantined) return false;
+    if (scorecard[m.id]?.demoted || scorecard[m.id]?.quarantined) return false;
     return true;
   });
 
@@ -230,8 +107,7 @@ export function selectInnerTokenBankRoute({
  */
 export function computeQuotaHeadroomFeed(accounts = [], { now = Date.now() } = {}) {
   const eligible = accounts.filter(acc => {
-    const state = String(acc?.state || 'active').toLowerCase();
-    if (state === 'off' || state === 'locked' || acc?.expired || acc?.pendingSignIn || acc?.limited) return false;
+    if (accountState(acc, now) !== 'active' || acc.limited || acc.held || acc.cooling) return false;
     if (acc?.provider === 'ollama' || acc?.family === 'local_open_weight') return false;
     return Number.isFinite(acc?.quotaPct) && acc.quotaPct > 0;
   });

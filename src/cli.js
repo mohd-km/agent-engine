@@ -4,6 +4,7 @@ import { WarmWorkerPool } from './warm-workers.js';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import {
+  runSharedWatch,
   answerFast,
   auditExecutionTrail,
   checkPreTool,
@@ -23,6 +24,7 @@ import {
 import { executeJob } from './worker.js';
 
 const usage = `Usage:
+  agent-mesh --shared-watch <accounts> --spec <observations>
   agent-mesh provision <cli> --blueprints <file> [--apply] [--skill <directory>]
   agent-mesh node add|edit <id> --spec <json-file>
   agent-mesh run|plan|fast|audit|steward|gate|token-bank|headroom [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] [--scars PATH] [--strict-provenance] "task"`;
@@ -30,6 +32,7 @@ const usage = `Usage:
 async function main() {
   const { values, positionals: [action, ...words] } = parseArgs({
     options: {
+      'shared-watch': { type: 'string' },
       blueprints: { type: 'string' },
       apply: { type: 'boolean', default: false },
       skill: { type: 'string', multiple: true },
@@ -51,6 +54,11 @@ async function main() {
     allowPositionals: true,
   });
 
+  if (values['shared-watch']) {
+    if (!values.spec) throw new Error('Supply --spec with local observations');
+    console.log(JSON.stringify(await runSharedWatch(values['shared-watch'], JSON.parse(await readFile(values.spec, 'utf8')))));
+    return;
+  }
   await loadEnv();
 
   if (action === 'provision') {
@@ -105,8 +113,9 @@ async function main() {
   }
 
   if (action === 'token-bank') {
-    const summary = summarizeInnerTokenBank();
-    const route = selectInnerTokenBankRoute({ profile: values.mode === 'think' ? 'heavy_code' : 'stateless_fast' });
+    const catalog = values.spec ? JSON.parse(await readFile(values.spec, 'utf8')) : {};
+    const summary = summarizeInnerTokenBank(catalog);
+    const route = selectInnerTokenBankRoute({ catalog, profile: values.mode === 'think' ? 'heavy_code' : 'stateless_fast' });
     console.log(JSON.stringify({
       providers: summary.providerCount,
       models: summary.modelCount,
@@ -169,7 +178,7 @@ async function main() {
   const ramMb = Number(process.env.MIN_FREE_RAM_MB || 512);
   if (!Number.isFinite(ramMb) || ramMb < 0) throw new Error('Invalid MIN_FREE_RAM_MB');
 
-  const payload = { prompt, mode: intent.tier, engine: intent.engine, capability: intent.capability, lane: intent.lane,
+  const payload = { prompt, autoTier: values.mode === 'auto' && intent.tier === 'fast', mode: intent.tier, engine: intent.engine, capability: intent.capability, lane: intent.lane,
     hasContext: Boolean(values.context?.length || values.attachment?.length) };
   const pool = new WarmWorkerPool();
   const job = {

@@ -1,5 +1,6 @@
-import { accountState } from './account-policy.js';
-export { accountState };
+import { accountState, sharedWatch } from './account-policy.js';
+export { accountState, sharedWatch };
+export { ownerLocked, updateProfile } from './account-policy.js';
 export { WarmWorkerPool } from './warm-workers.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -106,6 +107,34 @@ export class Ledger {
     signInHolds.set(this.authKey(id), Date.now() + duration);
   }
 
+  // The shared file serializes admissions across workers without holding a lock
+  // during network calls. Only a completed run updates the durable winner.
+  async bankCursor(role, operation) {
+    if (!['fast', 'think'].includes(role)) throw new Error('Invalid bank');
+    const file = this.file + '.' + role + '.json';
+    return claim(file, async () => {
+      const cursor = await readJson(file, {});
+      const result = operation(cursor);
+      await atomic(file, cursor);
+      return result;
+    }, { waitMs: 2000 });
+  }
+
+  async nextRoundRobinRank(bank, providers, role, estimate) {
+    return this.bankCursor(role, cursor => {
+      const first = bank.order(providers, role, estimate, cursor.admitted ?? cursor.completed)[0];
+      if (first) cursor.admitted = first.id;
+      return first;
+    });
+  }
+
+  async recordTier(role, provider) {
+    return this.bankCursor(role, cursor => {
+      cursor.completed = provider.id;
+      if (cursor.admitted === provider.id) delete cursor.admitted;
+    });
+  }
+
   async cooldown(id, ms) {
     const duration = Number.isFinite(ms) && ms >= 0 ? ms : 60_000;
     const until = Date.now() + duration;
@@ -120,7 +149,7 @@ export class Ledger {
 /** Drop opt-in accounts unless named and move reserve accounts to the end. */
 export function orderProviders(providers, { engine = 'auto' } = {}) {
   const named = engine && engine !== 'auto' ? String(engine).toLowerCase() : '';
-  const usable = providers.filter(provider => accountState(provider) !== 'off' && (!provider.optInOnly ||
+  const usable = providers.filter(provider => accountState(provider) !== 'locked' && (!provider.optInOnly ||
     (named && [provider.engine, provider.id].some(value => String(value ?? '').toLowerCase() === named))));
   return [...usable.filter(provider => accountState(provider) === 'active'), ...usable.filter(provider => accountState(provider) === 'reserve')];
 }
@@ -136,11 +165,24 @@ export async function preferCapability(providers, capability, { tier, recipe, av
   return providers;
 }
 
-export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto', pool, timeoutMs, tokenBank } = {}) {
-  const tier = route(task, mode);
+export async function failover(providers, task, { ledger = new Ledger(), mode = 'auto', recipe, capability, engine = 'auto', pool, timeoutMs, tokenBank, agentic = false, scorecard = {}, headroom = [] } = {}) {
   const errors = [];
   const tried = new Set();
-  let ordered = orderProviders(providers, { engine });
+  let ordered = orderProviders(providers, { engine }).filter(p =>
+    !p.held && !p.cooling && !p.limited &&
+    (!agentic || p.agentic === true || (p.type === 'cli' && p.agentic !== false)) &&
+    !scorecard[p.id]?.demoted && !scorecard[p.id]?.quarantined);
+  let tier = route(task, mode);
+  if (mode === 'auto' && tier === 'fast') {
+    for (const pool of headroom) {
+      const provider = ordered.find(p => p.id === pool.id);
+      if (!provider || accountState(provider) !== 'active' || !shouldAutoPromoteThink([pool]) ||
+          (provider.tiers && !provider.tiers.includes('think')) || quotaFamily(provider, 'think') !== pool.family ||
+          !await ledger.available(provider.id) || !await ledger.available(pool.family)) continue;
+      tier = 'think';
+      break;
+    }
+  }
   if (engine === 'auto' || !engine) ordered = await preferCapability(ordered, capability, { tier, recipe, available: id => ledger.available(id) });
   const estimatedTokens = Buffer.byteLength(task) + (tier === 'fast' ? 512 : 2048);
   while (ordered.length) {
@@ -153,7 +195,9 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
       const eligible = await Promise.all(candidates.map(async candidate =>
         !tried.has(candidate.id) && await ledger.available(quotaFamily(candidate, tier)) &&
         await ledger.available(candidate.id) && candidate));
-      provider = tokenBank.order(eligible.filter(Boolean), tier, estimatedTokens)[0];
+      provider = ledger.nextRoundRobinRank
+        ? await ledger.nextRoundRobinRank(tokenBank, eligible.filter(Boolean), tier, estimatedTokens)
+        : tokenBank.order(eligible.filter(Boolean), tier, estimatedTokens)[0];
       if (!provider) {
         ordered = ordered.filter(other => !candidates.includes(other));
         continue;
@@ -175,6 +219,12 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
         : await provider.run(task, tier, { recipe, timeoutMs, onUsage: settle });
       if (result == null || typeof result === 'string' && !result.trim()) {
         throw new Error('Empty reply');
+      }
+      if (managed) {
+        tokenBank.recordTier?.(tier, provider);
+        // Accounting errors must never replay a completed job.
+        try { await ledger.recordTier?.(tier, provider); }
+        catch (error) { return { provider: provider.id, result, accountingError: error.message }; }
       }
       return { provider: provider.id, result };
     } catch (error) {
@@ -361,6 +411,8 @@ export function localNode({
 }
 export async function loadEnv(file='.env') { let text; try{text=await fs.readFile(file,'utf8');}catch(e){if(e.code==='ENOENT')return;throw e;} for(const line of text.split(/\r?\n/)){const m=line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);if(m && process.env[m[1]]===undefined) process.env[m[1]]=m[2].startsWith('"') ? JSON.parse(m[2]) : m[2].replace(/^(')(.*)\1$/,'$2');} }
 const compatibleUrls = new Map([
+  ['cloudflare_ai', null],
+  ['nvidia', 'https://integrate.api.nvidia.com/v1'],
   ['openrouter', 'https://openrouter.ai/api/v1'],
   ['groq', 'https://api.groq.com/openai/v1'],
   ['sambanova', 'https://api.sambanova.ai/v1'],
@@ -385,22 +437,24 @@ function readText(items) {
 }
 
 export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, baseUrl, discover = false,
-  freeCredit, quotaFamilies, fetcher = globalThis.fetch, timeoutMs = 120_000 }) {
+  freeCredit, quotaFamilies, telemetry, agentic = false, owner_locked, subscription_policy, subscription_status, state, fetcher = globalThis.fetch, timeoutMs = 120_000 }) {
   const models = { fast: fastModel, think: thinkModel };
   const ollama = id === 'ollama';
-  const base = baseUrl || compatibleUrls.get(id) || (ollama && 'http://127.0.0.1:11434/api/generate');
+  const base = baseUrl || (id === 'openai' && 'https://api.openai.com/v1') || compatibleUrls.get(id) || (ollama && 'http://127.0.0.1:11434/api/generate');
   const ollamaRoot = ollama && base.replace(/\/+$/, '').replace(/\/api\/(?:generate|chat|tags)$/, '');
   const catalogUrl = base && (ollama ? ollamaRoot + '/api/tags' : base.replace(/\/+$/, '') + '/models');
   const canDiscover = Boolean(discover && catalogUrl);
   let catalog;
   const tiers = ['fast', 'think'].filter(role => models[role] || canDiscover);
   return {
-    id: accountId, tiers, type: 'api', families: models, freeCredit, quotaFamilies,
-    async run(prompt, tier, { timeoutMs: requestTimeout, onUsage } = {}) {
+    id: accountId, owner_locked, subscription_policy, subscription_status, state, tiers, type: 'api', dynamic_models: canDiscover,
+    agentic: agentic && !['groq', 'cloudflare_ai'].includes(id), families: models, freeCredit, quotaFamilies,
+    async run(prompt, tier, { timeoutMs: requestTimeout, history = [], json = false, onUsage } = {}) {
+      if (accountState({ owner_locked, subscription_policy, subscription_status, state }) === 'locked' || accountState(this ?? {}) === 'locked') throw Object.assign(new Error('Account locked'), { noUsage: true });
       let model = models[tier];
       if (!model && canDiscover) {
         try {
-          catalog ??= gatewayCatalog({ url: catalogUrl, key, ollama, fetcher });
+          catalog ??= gatewayCatalog({ url: catalogUrl, key, telemetry, ollama, fetcher });
           model = (await catalog())[tier];
         } catch (error) {
           throw Object.assign(error, { noUsage: true });
@@ -408,13 +462,19 @@ export function apiProvider({ id, accountId = id, key, fastModel, thinkModel, ba
       }
       if (!model) throw Object.assign(new Error('No model available for this tier'), { noUsage: true });
       const headers = { 'content-type': 'application/json' };
-      const messages = [{ role: 'user', content: prompt }];
+      const messages = [...history.map(message =>
+        id === 'cloudflare_ai' && message.tool_calls && message.content === null
+          ? { ...message, content: '' } : message), { role: 'user', content: prompt }];
       let url, body, read;
       if (compatibleUrls.has(id)) {
         if (!base) throw new Error('Missing OpenAI-compatible base URL');
         url = base.replace(/\/+$/, '') + '/chat/completions';
         headers.authorization = `Bearer ${key}`;
         body = { model, messages, stream: false };
+        if (id === 'nvidia' && json) {
+          body.response_format = { type: 'json_object' };
+          body.chat_template_kwargs = { enable_thinking: false };
+        }
         read = data => data.choices?.[0]?.message?.content;
       } else if (id === 'openai') {
         url = baseUrl || 'https://api.openai.com/v1/responses';
@@ -504,24 +564,27 @@ export function remoteNode({ id, kind = 'cloud', tags = [], concurrency = 1, url
 }
 export function configuredProviders(env = process.env, { fetcher = globalThis.fetch } = {}) {
   const providers = [
-    ['openai', 'OPENAI', 'gpt-4.1-mini', 'gpt-4.1'],
-    ['anthropic', 'ANTHROPIC', 'claude-haiku-4-5', 'claude-sonnet-4-5'],
-    ['gemini', 'GEMINI', 'gemini-2.5-flash', 'gemini-2.5-pro'],
+    ['openai', 'OPENAI'],
+    ['anthropic', 'ANTHROPIC'],
+    ['gemini', 'GEMINI'],
     ['openrouter', 'OPENROUTER'],
     ['vercel-gateway', 'AI_GATEWAY'],
+    ['cloudflare_ai', 'CLOUDFLARE_AI'],
+    ['nvidia', 'NVIDIA'],
     ['groq', 'GROQ'],
     ['sambanova', 'SAMBANOVA'],
     ['openai-compatible', 'OPENAI_COMPATIBLE'],
     ['cloud-node', 'CLOUD_NODE'],
-  ].flatMap(([id, prefix, fast, think]) => {
+  ].flatMap(([id, prefix]) => {
     const key = env[`${prefix}_API_KEY`]?.trim();
-    const fastModel = env[`${prefix}_FAST_MODEL`]?.trim() || fast;
-    const thinkModel = env[`${prefix}_THINK_MODEL`]?.trim() || think;
+    const fastModel = env[`${prefix}_FAST_MODEL`]?.trim();
+    const thinkModel = env[`${prefix}_THINK_MODEL`]?.trim();
     const baseUrl = env[`${prefix}_BASE_URL`]?.trim();
-    if (!key || (['openai-compatible', 'cloud-node'].includes(id) && !baseUrl) ||
+    if (!key || (['openai-compatible', 'cloud-node', 'cloudflare_ai'].includes(id) && !baseUrl) ||
         (!fastModel && !thinkModel && env[`${prefix}_DISCOVER_MODELS`] === '0')) return [];
+    if (!fastModel && !thinkModel && ['anthropic', 'gemini'].includes(id)) return [];
     return [apiProvider({ id, key, fastModel, thinkModel, baseUrl, fetcher,
-      discover: compatibleUrls.has(id) && (env[`${prefix}_DISCOVER_MODELS`] === '1' ||
+      discover: (compatibleUrls.has(id) || id === 'openai') && (env[`${prefix}_DISCOVER_MODELS`] === '1' ||
         (!fastModel && !thinkModel && env[`${prefix}_DISCOVER_MODELS`] !== '0')),
       freeCredit: configuredCredit(env, prefix),
     })];
@@ -559,4 +622,20 @@ export async function loadNodes(file = process.env.NODES_CONFIG || 'nodes.json')
     const { token, tokenEnv, ...node } = config;
     return { ...node, ...(node.kind === 'local' ? localNode(node) : remoteNode({ ...node, token: tokenEnv ? process.env[tokenEnv] : token })) };
   });
+}
+
+export async function runSharedWatch(file, observations, now = Date.now()) {
+  return claim(path.resolve(file), async () => {
+    const accounts = await readJson(file);
+    const next = sharedWatch(accounts, observations, now);
+    const changed = next.filter((account, index) => account !== accounts[index]).length;
+    if (changed) await atomic(file, next);
+    return { changed };
+  }, { waitMs: 2000 });
+}
+
+export function shouldAutoPromoteThink(pools) {
+  return pools.some(pool => accountState(pool) === 'active' && pool.role === 'think' &&
+    pool.family && pool.family === pool.quotaFamily && !pool.held && !pool.cooling &&
+    !pool.limited && Number.isFinite(pool.remainingPct) && pool.remainingPct >= 40);
 }

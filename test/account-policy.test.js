@@ -13,7 +13,7 @@ test('off and locked providers never run, and reserve follows active providers',
   });
   assert.equal(outcome.result, 'reserve');
   assert.deepEqual(calls, ['reserve']);
-  assert.equal(accountState({ state: 'active', pendingSignIn: true }), 'off');
+  assert.equal(accountState({ state: 'active', pendingSignIn: true }), 'locked');
 });
 
 test('warm workers are shared, serialized, and cold fallback is limited to startup or pre-dispatch failure', async () => {

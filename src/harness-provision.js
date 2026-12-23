@@ -1,3 +1,4 @@
+import { ownerLocked } from './account-policy.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -27,7 +28,7 @@ export function validateBlueprints(input) {
     try { new RegExp(okPattern, 'im'); } catch { throw invalid(); }
     const { minPcRamGb = 3, minCloudRamGb = 4, minDiskGb = 10 } = blueprint;
     if (![minPcRamGb, minCloudRamGb, minDiskGb].every(isCapacity)) throw invalid();
-    return [id, { binary: blueprint.binary, healthProbe: { cmd, args: [...args], okPattern },
+    return [id, { ...(ownerLocked(blueprint) && { owner_locked: true }), binary: blueprint.binary, healthProbe: { cmd, args: [...args], okPattern },
       skillsTarget: blueprint.skillsTarget, minPcRamGb, minCloudRamGb, minDiskGb }];
   });
   return Object.assign(Object.create(null), Object.fromEntries(entries));
@@ -48,6 +49,7 @@ export async function workspaceFreeDiskBytes(workspace) {
 }
 
 export function checkNodeEligibility(node, blueprint, health = node) {
+  if (ownerLocked(blueprint)) return { eligible: false, reasons: ['owner_locked'] };
   const ramGb = node.kind === 'cloud' ? blueprint.minCloudRamGb : blueprint.minPcRamGb;
   const checks = [
     ['RAM', health?.freeBytes, ramGb * gib],
@@ -71,6 +73,7 @@ export async function installTool(id, { run = exec, platform = process.platform 
 }
 
 export async function probeAccount(blueprint, { run = exec, cwd, find = findExecutable, platform = process.platform } = {}) {
+  if (ownerLocked(blueprint)) return false;
   const { cmd, args, okPattern } = blueprint.healthProbe;
   const signedIn = output => new RegExp(okPattern, 'im').test(output) &&
     !/\b(?:not (?:logged|signed) in|login required|unauthorized|invalid_grant|token expired)\b/i.test(output);
@@ -114,6 +117,7 @@ export async function wireLocal(id, blueprint, {
   health, find = findExecutable, install = installTool, probe = probeAccount, link = ensureSkills,
 } = {}) {
   try {
+    if (ownerLocked(blueprint)) return { status: 'blocked', reason: 'owner_locked' };
     const capacity = health ?? { freeBytes: os.freemem(), freeDiskBytes: await workspaceFreeDiskBytes(workspace) };
     const { eligible, reasons } = checkNodeEligibility({ kind }, blueprint, capacity);
     if (!eligible) return { status: 'deferred', reasons };

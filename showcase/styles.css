@@ -1893,3 +1893,11 @@ svg {
 .bank-grid button { align-self: flex-start; margin-top: auto; }
 #bank-result { display: block; margin-top: 8px; overflow-wrap: anywhere; }
 #bank-result:empty { display: none; }
+
+.policy-badge {
+  font-family: Inter, sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.bank-grid, .surfaces-grid, .safeguards-grid { align-items: stretch; }
