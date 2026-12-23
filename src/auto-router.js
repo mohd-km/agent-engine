@@ -5,6 +5,7 @@ const ENGINE_ALIASES = new Map([
   ['codex', 'codex'], ['co-dex', 'codex'], ['co dex', 'codex'], ['code x', 'codex'],
   ['gemini', 'gemini'],
   ['antigravity', 'agy'], ['anti-gravity', 'agy'], ['anti gravity', 'agy'], ['agy', 'agy'],
+  ['inference', 'inference'],
   ['auto', 'auto'], ['automatic', 'auto'],
   ['manual', 'default-order'], ['default', 'default-order'], ['default-order', 'default-order'],
 ]);

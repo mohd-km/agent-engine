@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import {
   ENGINE_LAYERS,
   accountState,
@@ -10,9 +7,8 @@ import {
   createAccountLifecycle,
   createEngineSnapshot,
   createNodeRegistry,
-  createOnboardingController,
   formatNodeDisplayName,
-  rankAccounts,
+  setupProvider,
   selectAdaptiveSwarmLevel,
   selectInnerTokenBankRoute,
   summarizeInnerTokenBank,
@@ -22,24 +18,24 @@ test('3-layer Engine maintains permanent primary node naming and secondary slots
   assert.deepEqual(ENGINE_LAYERS, ['NODES', 'AGENTS', 'INFERENCE']);
   const reg = createNodeRegistry();
   const initial = reg.list();
-  assert.equal(initial.find(n => n.id === 'mkm-cloud').displayName, 'mkm-cloud');
-  assert.equal(initial.find(n => n.id === 'mkm-pc').displayName, 'mkm-pc');
+  assert.equal(initial.find(n => n.id === 'cloud-a').displayName, 'cloud-a');
+  assert.equal(initial.find(n => n.id === 'pc-a').displayName, 'pc-a');
 
   // Adding a secondary cloud node registers OFF ($0/hr) and formats slot suffix cleanly
   const sec = reg.addSecondary({ provider: 'hetzner', role: 'server' });
   assert.equal(sec.online, false);
   assert.equal(sec.status, 'off');
-  assert.equal(sec.displayName, 'mkm-cloud · cloud-b');
-  assert.equal(formatNodeDisplayName({ id: 'mkm-cloud', role: 'server', seq: 1 }, { multiCloud: true }), 'mkm-cloud');
+  assert.equal(sec.displayName, 'cloud-a · cloud-b');
+  assert.equal(formatNodeDisplayName({ id: 'cloud-a', role: 'server', seq: 1 }, { multiCloud: true }), 'cloud-a');
 
-  // PC backup refuses while mkm-cloud is online, succeeds when mkm-cloud is offline
+  // PC backup refuses while cloud-a is online, succeeds when cloud-a is offline
   assert.equal(reg.togglePcBackup(true).ok, false);
-  reg.setNodeState('mkm-cloud', { online: false, status: 'off' });
+  reg.setNodeState('cloud-a', { online: false, status: 'off' });
   assert.equal(reg.togglePcBackup(true).ok, true);
 
   // Permanent primary nodes cannot be removed
-  assert.throws(() => reg.remove('mkm-cloud'), /permanent primary node/);
-  assert.throws(() => reg.remove('mkm-pc'), /permanent primary node/);
+  assert.throws(() => reg.remove('cloud-a'), /permanent primary node/);
+  assert.throws(() => reg.remove('pc-a'), /permanent primary node/);
   assert.equal(reg.remove(sec.id), true);
 });
 
@@ -65,8 +61,7 @@ test('Account lifecycle supports add, rename, sign-in, auto-expiry, and reactiva
   assert.equal(expiredList.length, 1);
   assert.equal(expiredList[0].expired, true);
   assert.equal(expiredList[0].state, 'off');
-  const ranked = await rankAccounts(life.list({ now: t0 + 120_000 }));
-  assert.equal(ranked.length, 0);
+  assert.equal(accountState(life.list({ now: t0 + 120_000 })[0]), 'off');
 
   // Reactivation requires fresh sign-in
   const reactivated = life.reactivate('acct-b', { state: 'reserve', now: t0 + 130_000 });
@@ -76,55 +71,11 @@ test('Account lifecycle supports add, rename, sign-in, auto-expiry, and reactiva
   assert.equal(readyAgain.state, 'reserve');
 });
 
-test('Zero-copy-paste autonomous provider onboarding runs CLI -> PC browser -> Waiting OTP/Done auto-resume', async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'agent-engine-onboard-'));
-  const jobsFile = path.join(dir, 'onboard-jobs.json');
-  try {
-    let browserCalls = 0;
-    const controller = createOnboardingController({
-      jobsFile,
-      cliAdapter: async () => ({ ok: false, reason: 'No local CLI token found' }),
-      browserAdapter: async ({ resumeNote, resumeDone }) => {
-        browserCalls += 1;
-        if (!resumeNote && !resumeDone) {
-          return { ok: false, gateType: '2FA/OTP', prompt: 'Enter 6-digit OTP to finish sign-in.' };
-        }
-        return { ok: true, keyRef: 'secret:GROQ_API_KEY' };
-      },
-    });
-
-    // Auto mode pauses at 2FA/OTP and creates a waiting task
-    const paused = await controller.start({ kind: 'inference', provider: 'groq', mode: 'auto', initialState: 'active' });
-    assert.equal(paused.status, 'waiting_human');
-    assert.equal(paused.stage, 'waiting_human');
-    assert.equal(paused.gateType, '2FA/OTP');
-    assert.ok(paused.waitingTaskId);
-
-    const found = await controller.findByWaitingTaskId(paused.waitingTaskId);
-    assert.equal(found.id, paused.id);
-
-    // Waiting OTP reply auto-resumes without persisting raw OTP to disk
-    const resumed = await controller.resume({ waitingTaskId: paused.waitingTaskId, note: '482910' });
-    assert.equal(resumed.status, 'completed');
-    assert.equal(resumed.stage, 'verified');
-    assert.equal(resumed.keyRef, 'secret:GROQ_API_KEY');
-    assert.equal(browserCalls, 2);
-
-    const diskText = await fs.readFile(jobsFile, 'utf8');
-    assert.equal(diskText.includes('482910'), false);
-
-    // Manual mode registers a cloud node OFF ($0/hr) directly
-    const manualNode = await controller.start({
-      kind: 'node',
-      provider: 'hetzner',
-      mode: 'manual',
-      secretRef: 'secret:HETZNER_API_TOKEN',
-    });
-    assert.equal(manualNode.status, 'completed');
-    assert.equal(manualNode.initialState, 'off');
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
+test('inference setup reports environment readiness without making provider requests', async () => {
+  assert.deepEqual(await setupProvider('inference', { id: 'groq', env: {} }),
+    { status: 'missing_environment', id: 'groq' });
+  assert.deepEqual(await setupProvider('inference', { env: { GROQ_API_KEY: 'test', GROQ_FAST_MODEL: 'example-model' } }),
+    [{ id: 'groq', tiers: ['fast'] }]);
 });
 
 test('OpenCode Inner Token Bank has 13 providers / 27 models and enforces quarantine and quality floors', () => {

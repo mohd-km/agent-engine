@@ -11,7 +11,7 @@ export async function writeConfig({ directory=process.cwd(), workspace, cli, api
   if (workerUrl && !['https:','http:'].includes(new URL(workerUrl).protocol)) throw new Error('Worker URL must use HTTP or HTTPS');
   const env = { WORKSPACE:path.resolve(workspace), ...(cli ? {CLI_CMD:cli} : {}), ...(apiKey ? {OPENAI_API_KEY:apiKey} : {}), ...(workerToken ? {WORKER_TOKEN:workerToken} : {}) };
   for (const value of Object.values(env)) if (/[\r\n]/.test(value)) throw new Error('Configuration values cannot contain newlines');
-  const nodes=[{id:'local',kind:'local',tags:['cpu'],concurrency:1},...(workerUrl ? [{id:'worker',kind:'cloud',tags:['cpu'],concurrency:1,url:workerUrl,tokenEnv:'WORKER_TOKEN'}] : [])];
+  const nodes=[{id:'pc-a',kind:'local',tags:['cpu'],concurrency:1},...(workerUrl ? [{id:'cloud-a',kind:'cloud',tags:['cpu'],concurrency:1,url:workerUrl,tokenEnv:'WORKER_TOKEN'}] : [])];
   const files=[[path.join(directory,'.env'),Object.entries(env).map(([k,v])=>`${k}=${JSON.stringify(v)}`).join('\n')+'\n'],[path.join(directory,'nodes.json'),JSON.stringify(nodes,null,2)+'\n']];
   if (!overwrite) for (const [file] of files) { try { await fs.access(file); throw new Error(`Refusing to overwrite ${file}`); } catch(e) { if(e.code !== 'ENOENT') throw e; } }
   for (const [file,content] of files) await fs.writeFile(file,content,{mode:0o600,flag:overwrite?'w':'wx'});

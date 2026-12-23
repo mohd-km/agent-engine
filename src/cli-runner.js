@@ -3,6 +3,8 @@ import { constants } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
+export const cliName = command => path.basename(command).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
+
 const names = ['claude', 'codex', 'gemini', 'agy'];
 export async function findExecutable(command, env = process.env) {
   const extensions = process.platform === 'win32' ? (env.PATHEXT || '.EXE;.CMD;.BAT').split(';') : [''];
@@ -13,6 +15,16 @@ export async function findExecutable(command, env = process.env) {
   }
   return null;
 }
+// npm installs Windows command shims. Use the fixed CLI arguments through cmd.exe;
+// prompts remain on stdin for commands that support this path.
+export function cliInvocation(executable, args, platform = process.platform) {
+  if (platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(executable)) return [executable, args];
+  if (/["%!?&|<>^\r\n]/.test(executable) || !args.every(arg => /^[\w@./:-]+$/.test(arg))) {
+    throw new Error('Unsupported characters in Windows CLI shim invocation');
+  }
+  return ['cmd.exe', ['/d', '/v:off', '/s', '/c', `""${executable}" ${args.join(' ')}"`]];
+}
+
 export async function detectClis(env = process.env) {
   const choices = [...(env.CLI_CMD ? [env.CLI_CMD] : []), ...names];
   const found = [];
@@ -28,10 +40,11 @@ export async function runCli(prompt, { workspace = process.cwd(), timeoutMs = 12
   if (!(await stat(workspace)).isDirectory()) throw new Error('Workspace must be a directory');
   const cli = command ? { name: command, executable: await findExecutable(command, env) } : (await detectClis(env))[0];
   if (!cli?.executable) throw new Error('No coding CLI found on PATH');
-  const name = path.basename(cli.name).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
+  const name = cliName(cli.name);
   const args = name === 'codex' ? ['exec', '-'] : ['claude', 'gemini', 'agy'].includes(name) ? ['-p', prompt] : [];
+  const [binary, invocationArgs] = cliInvocation(cli.executable, args);
   return await new Promise((resolve, reject) => {
-    const child = spawn(cli.executable, args, { cwd: workspace, env, shell: false, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    const child = spawn(binary, invocationArgs, { cwd: workspace, env, shell: false, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsVerbatimArguments: binary === 'cmd.exe' });
     let stdout = '', stderr = '', bytes = 0, reason;
     const stop = message => { if (reason) return; reason = message; try { if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch { child.kill('SIGKILL'); } };
     const timer = setTimeout(() => stop('CLI timed out'), timeoutMs);

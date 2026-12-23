@@ -23,7 +23,7 @@ Setup detects installed tools and asks where you want tasks to run. It writes `.
 1. **Tier.** Short lookups and simple transformations use Fast. Analysis and work with dependent steps use Think. Add background with repeatable `--context` flags.
 2. **Engine.** Name Claude Code, Codex, Gemini or Antigravity to pin the engine. Auto prefers an available CLI suited to the task. Use `--capability code_heavy|visual_ui|long_doc|general` to choose a capability explicitly. `--engine default-order` keeps the configured `CLI_CMD` and the detected tools in their existing order.
 3. **Machine.** Auto prefers a cloud worker for portable tasks. Work that requires your PC browser, local desktop or home IP stays on the PC. Pin a task with `--node pc`, `--node cloud` or a configured node ID.
-4. **Capacity.** Before dispatch, the scheduler checks capabilities, free memory and open slots. The worker checks its slots again when the request arrives.
+4. **Capacity.** Before dispatch, the scheduler checks capabilities, free memory, workspace disk and open slots. The worker checks its slots again when the request arrives.
 
 ```bash
 node src/cli.js plan --context "Compare risks in the payment migration" "Take another look"
@@ -41,15 +41,11 @@ Use `--attachment notes.csv` alongside your prompt. Agent Engine checks filename
 
 Library callers can pass `attachments: [{ path, name, type }]` and `attachmentRoot` to `classifyIntent`. With no attachment root, classification uses filename and media type only.
 
-### Shared quota, local sign-in
+### CLI and inference routing
 
-Set `SHARED_QUOTA_FILE` on both nodes to the same file on a filesystem that supports exclusive file creation and atomic rename. Rate limits and reported overloads (HTTP 503 or 529) put that account on hold until the retry time, or for one minute when none is supplied. Every node using the ledger sees the hold. Use the same account ID for the same provider account across nodes. Sign-in failures create a short hold in the worker's own process memory. Library providers can declare `capabilities`, `lastResort` or `optInOnly`. Auto promotes one eligible capability match, keeps other providers in order, and leaves reserve providers at the end. Opt-in providers require an explicit engine or account ID.
+Keep one vendor CLI login per machine. An explicit CLI request only runs that CLI. Use `--engine inference` or `Engine: inference.` for configured inference APIs only. Auto Fast tries eligible local CLIs, then the configured APIs in stable order. Auto Think uses coding CLIs. Empty or malformed API replies and timeouts allow the next eligible provider to run.
 
-### Fast retries
-
-If a Fast account fails, returns an empty reply or requires a missing recipe, the worker tries the next eligible Fast account. It reports failure when the Fast list is exhausted. A named engine limits retries to that engine. Coding tools keep their configured models and reasoning settings. With Auto and no installed coding CLI, configured API providers can handle Fast requests. Provider charges may apply.
-
-Worker integrations can supply `fastAccounts` to `createWorker` or `executeJob`. Each account has an `id` and `run(prompt, tier, { recipe })`. Set `engine` to make the account eligible for a named route, and set `requiresRecipe` if it needs `job.recipe`.
+Set `SHARED_QUOTA_FILE` on workers to share independent API-provider cooldowns through a filesystem with exclusive creation and atomic rename. The ledger honors a valid `Retry-After` on rate limits or overloads and otherwise holds that API for a minute. CLI sign-in and rate-limit holds stay on the executing machine.
 
 ### Cloud and PC routing
 
@@ -113,13 +109,13 @@ npm run worker
 
 The worker listens on loopback by default. To connect over Tailscale, bind `WORKER_HOST` to the machine's Tailscale address. For public access, put the worker behind an HTTPS reverse proxy. Share its token only with trusted clients. Anyone with the token can submit coding tasks in the worker's workspace.
 
-On your PC, rerun setup and enter the worker URL and token, or use `nodes.example.json` as a guide. The scheduler checks free memory and open slots before dispatch. Jobs require 512 MB of free memory by default. Set `MIN_FREE_RAM_MB` to change that. Library callers can pass `ramBytes` and capability `tags`.
+On your PC, rerun setup and enter the worker URL and token, or use `nodes.example.json` as a guide. The scheduler checks free memory and open slots before dispatch. Jobs have a general free-memory floor of 512 MB, configurable with `MIN_FREE_RAM_MB`. CLI blueprints can require more free RAM and free disk. Library callers can pass `ramBytes` and capability `tags`.
 
 The worker exposes `GET /health` and authenticated `POST /run`. It uses its own `WORKSPACE` for every request. Set `NODES_CONFIG` to choose a different node file.
 
 ## Demo and tests
 
-`npm run demo` simulates routing, rate-limit failover, parallel jobs and recovery after a worker stops reporting. It uses no credentials. `npm test` runs the classifier, scheduler and worker tests.
+`npm run demo` simulates routing, rate-limit failover, parallel jobs and recovery after a worker stops reporting. It uses no credentials. `npm test` runs the classifier, scheduler and worker tests. `npm run build` checks the showcase JavaScript and local asset imports.
 
 ![Desktop preview](docs/screenshot-desktop.png)
 
@@ -138,33 +134,31 @@ flowchart LR
 
 ## 3-layer Engine (`NODES` / `AGENTS` / `INFERENCE`)
 
-The engine organizes compute, subscription accounts, and inference APIs into three explicit layers (`createNodeRegistry`, `createAccountLifecycle`, `createEngineSnapshot`):
-
-- **`NODES` (permanent primary naming + secondary slots):** Built-in primary nodes keep permanent names (`mkm-cloud` for the primary server and `mkm-pc` for the desktop node). Secondary cloud or desktop slots append `mkm-cloud · cloud-b`, `cloud-c`, or `mkm-pc · pc-b`. Secondary cloud nodes register `OFF` ($0/hr spend until explicitly switched on) with auto-idle shutdown timers, and PC backup activation is refused while `mkm-cloud` is healthy.
-- **`AGENTS` (account lifecycle):** Accounts support add (entering `pending_sign_in` until sign-in finishes), rename, sign-in verification, 3-state routing policy (`Active`, `Reserve`, `Off`), automatic plan expiry via ISO `ends` dates (`checkAutoExpiry`), and reactivation back through fresh sign-in.
-- **`INFERENCE` (OpenCode Inner Token Bank):** 13 providers and 27 curated models across Tier 1 free APIs + local Ollama, Tier 2 monthly free-credit gateways, and Tier 3 capped prepaid reserves (`summarizeInnerTokenBank`, `selectInnerTokenBankRoute`). Tracks 14-day exponential decay telemetry, auto-quarantines models for 6 hours after 3 consecutive failures, enforces quality floors on heavy coding, and computes Inner Dynamic Pressure Modes (`abundant`, `tight`, `scarcity`).
-
-## Zero-copy-paste autonomous provider onboarding
-
-`createOnboardingController` provides an `Auto | Manual` toggle across `+Add Node`, `+Add Agent`, and `+Add Inference API`:
-
-1. **Tier 1 (`cli_check`):** Deterministic 0-token CLI and environment check (`hcloud`, `oci`, `gcloud`, `doctl`, `wrangler`, `vercel`, or existing secret references).
-2. **Tier 2 (`pc_browser`):** Silent background browser automation on `mkm-pc` to generate or verify credentials without manual copy-paste.
-3. **Tier 3 (`waiting_human` OTP / Done auto-resume):** Pauses only on genuine hard gates (`2FA/OTP`, `CAPTCHA`, `KYC`, `login_required`, `billing_confirmation`), links a Waiting task ID, and auto-resumes when the owner replies with an OTP or taps Done via `resume({ waitingTaskId, note, done })` without persisting raw secrets or OTP codes to disk.
-
-## Live quota headroom feed and Level 1-4 Adaptive Swarm Ladder
-
-`computeQuotaHeadroomFeed` aggregates active subscription pool headroom (`high` >= 40%, `moderate` 20-39%, `low` < 20%) and feeds `selectAdaptiveSwarmLevel` for the [Agent Council](https://council.mohammed-km.in) Level 1-4 Adaptive Swarm Ladder:
-
-- **Level 1 (`single_fast`):** Focused single-scope tasks and lookups.
-- **Level 2 (`parallel_swarm`):** Disjoint parallel workstreams across healthy nodes.
-- **Level 3 (`mini_civilization`):** Bounded multi-angle synthesis (`advocate`, `skeptic`, `operator`, `synthesizer`). Auto-downgrades to Level 1 when max active subscription quota drops below 20%.
-- **Level 4 (`deep_solver_swarm`):** Independent solvers plus adversarial verification for frontier technical problems. Runs full 2-round swarm at >=40% headroom, compresses to 1 round at 20-39%, and auto-downgrades to Level 1 below 20%.
+**Nodes.** Register and edit nodes with JSON specs. Local nodes run in the current process. Cloud and remote PC nodes use an HTTP worker URL. SSH host, user and port are metadata. Declared RAM and disk describe the machine. Scheduling uses live free RAM and free workspace disk instead.
 
 ```bash
-node src/cli.js token-bank
-node src/cli.js headroom "Prove the optimal scheduling bound and verify edge cases"
+node src/cli.js node add cloud-a --spec ./new-node.json
+node src/cli.js node edit cloud-a --spec ./node-changes.json
 ```
+
+The spec accepts a stable lowercase ID, `kind` (`local`, `pc` or `cloud`), matching `role` (`desktop` or `server`), `url`, `host`, `ssh`, `concurrency`, `ramGb` and `diskGb`. Use `tokenEnv` to reference the worker token in the environment. See [nodes.example.json](nodes.example.json). Edit specs can contain just the fields you want to update.
+
+**Agents.** Run provisioning on the machine that will execute the CLI. The example Codex blueprint requires 3 GiB free RAM locally or 4 GiB on a cloud worker, and 10 GiB free workspace disk. Provisioning plans by default. `--apply` uses the official installer if the CLI is missing, checks the local login, then links any selected directories containing `SKILL.md` without replacing existing entries. If sign-in is pending, run `codex login` locally and rerun provisioning.
+
+```bash
+node src/cli.js provision codex --blueprints blueprints.example.json
+node src/cli.js provision codex --blueprints blueprints.example.json --apply --skill ./skills/review
+```
+
+Set `WORKER_KIND=pc` for a remote desktop worker. Cloud workers default to `cloud`. For cloud provisioning set `WORKER_KIND=cloud` or pass `--node cloud`. Set `AGENT_BLUEPRINTS` to the same trusted local blueprint file on the scheduler and workers to override their defaults.
+
+**Inference.** Set credentials and models in the worker environment. OpenRouter, Groq, SambaNova and a generic OpenAI-compatible gateway use `_API_KEY`, `_FAST_MODEL`, `_THINK_MODEL` and optional `_BASE_URL` under their prefixes in [.env.example](.env.example). The generic `OPENAI_COMPATIBLE_BASE_URL` is required. Set at least one gateway model. Native OpenAI Responses, Anthropic, Gemini and local Ollama remain available.
+
+```bash
+node src/cli.js run --engine inference --mode fast "Summarize this release in two lines"
+```
+
+The standalone Inner Token Bank and Adaptive Swarm helpers remain available to [Agent Council](https://council.mohammed-km.in) integrations. Their sample telemetry is separate from CLI selection and gateway cooldowns.
 
 ## Ecosystem
 
@@ -173,8 +167,8 @@ Agent Engine grew out of the [Digital Brain Architecture](https://brain.mohammed
 | Component | What it does in the system | Interactive Prototype | Open-Source Repo |
 |---|---|---|---|
 | **Digital Brain Architecture** | Core portable Markdown memory, routing, and dual-platform architecture | [brain.mohammed-km.in](https://brain.mohammed-km.in) | System architecture |
-| **Multi-Node Agent Engine** **(this repo)** | 3-layer `NODES`/`AGENTS`/`INFERENCE` engine, autonomous onboarding, Inner Token Bank, and quota headroom feed | [engine.mohammed-km.in](https://engine.mohammed-km.in) | [mohd-km/agent-engine](https://github.com/mohd-km/agent-engine) |
-| **Agent Council** | Stateful specialist council and Level 1-4 Adaptive Swarm Ladder powered by the engine's live quota headroom feed | [council.mohammed-km.in](https://council.mohammed-km.in) | [mohd-km/agent-council](https://github.com/mohd-km/agent-council) |
+| **Multi-Node Agent Engine** **(this repo)** | Multi-node scheduling, local CLI provisioning and inference failover | [engine.mohammed-km.in](https://engine.mohammed-km.in) | [mohd-km/agent-engine](https://github.com/mohd-km/agent-engine) |
+| **Agent Council** | Stateful specialist council and Level 1-4 Adaptive Swarm Ladder with optional headroom telemetry | [council.mohammed-km.in](https://council.mohammed-km.in) | [mohd-km/agent-council](https://github.com/mohd-km/agent-council) |
 | **Agent Intent Router** | Classifies requests before they reach an agent | [router.mohammed-km.in](https://router.mohammed-km.in) | [mohd-km/agent-intent-router](https://github.com/mohd-km/agent-intent-router) |
 | **Personal Agent Memory Hub** | Daily one-page hub for tasks, 5-type inline approvals, and multi-agent job tracking | [hub.mohammed-km.in](https://hub.mohammed-km.in) | [mohd-km/memory-hub](https://github.com/mohd-km/memory-hub) |
 | **Deep Research Report Desk** | Report-first research workspace with inline SVG charts to ingest new ideas into your brain | [desk.mohammed-km.in](https://desk.mohammed-km.in) | [mohd-km/research-desk](https://github.com/mohd-km/research-desk) |
@@ -184,26 +178,18 @@ Agent Engine grew out of the [Digital Brain Architecture](https://brain.mohammed
 | **Call Agent (Voice Agent Bridge)** | Three-lane PSTN phone assistant with owner, guest, and outbound lanes plus unified call + WhatsApp contact memory | [call.mohammed-km.in](https://call.mohammed-km.in) | [mohd-km/voice-agent-bridge](https://github.com/mohd-km/voice-agent-bridge) |
 | **Live Voice Assistant** | Direct browser-to-ElevenLabs WebRTC orb with standing token pool prefetch, hardware AEC barge-in, and warm workers | [talk.mohammed-km.in](https://talk.mohammed-km.in) | [mohd-km/live-voice-assistant](https://github.com/mohd-km/live-voice-assistant) |
 MIT license.
-## Account routing and warm workers
+## Local runtime options
 
-Set `AGENT_RUNTIME_MODULE=./runtime.mjs` for `agent-mesh run` or `npm run worker` to load a trusted local module. The module can export account overrides, adapters for extra accounts, an asynchronous quota reader and read-only sources. Account states are **Active**, **Reserve** and **Off**. A Locked account is treated as Off even for explicit requests. Legacy `lastResort` accounts map to Reserve. Active accounts precede Reserve accounts. Within each state, quota of at least 15% precedes unknown or stale quota, then low quota. An exhausted account with a future reset is skipped. Equal balances prefer the soonest reset. Timestamps use Unix milliseconds and the quota reader receives the account ID and model family on each dispatch.
+Set `AGENT_RUNTIME_MODULE=./runtime.mjs` to load a trusted local module for provider enable/disable state and read-only sources. Keys and API models still come from the environment.
 
 ```js
-// runtime.mjs — local example that runs without credentials
 export default {
-  accountPolicy: { 'cli:gemini': { state: 'Off' } },
-  fastAccounts: [{
-    id: 'local-example',
-    family: 'text',
-    state: 'Active',
-    run: async prompt => prompt,
-    openWorker: async () => ({ run: async prompt => prompt })
-  }],
+  providerStates: { 'cli:gemini': false, groq: false },
   readSources: { health: { status: 'ok' } }
 };
 ```
 
-For a real account supply `quota(accountId, family)` returning `{ remainingPercent, observedAt, resetAt }` from your provider adapter. A missing, expired or older-than-five-minute snapshot is treated as unknown. Give each warm adapter a unique `id`. Its optional `openWorker()` returns an object with `run(prompt, tier, options)` and optional `close()`. The HTTP worker shares the pool across requests and serializes turns within each warm worker. Cold execution is used if startup fails or a worker reports `WORKER_UNAVAILABLE_BEFORE_DISPATCH`. Short standalone reads such as `show my tasks` and `sync health` use local sources before any provider or quota lookup.
+Standalone reads such as `show my tasks` and `sync health` can use local sources before selecting a provider. Library integrations can use `WarmWorkerPool` with adapters that implement `openWorker()` and return an object with `run(prompt, tier, options)` and optional `close()`.
 
 ## Connecting with sibling tools
 

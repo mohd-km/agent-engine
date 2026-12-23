@@ -78,20 +78,24 @@ test('sign-in holds stay host-local and leave the shared file untouched', async 
   await assert.rejects(readFile(file), { code: 'ENOENT' });
 });
 
-test('Fast skips missing recipes, retries empty and failed accounts, and never calls Think', async t => {
+test('Fast isolates explicit CLI routes and skips disabled CLIs', async t => {
   const dir = await scratch(t);
   const calls = [];
-  const fastAccounts = [
-    { id: 'needs-recipe', engine: 'codex', requiresRecipe: true, run: () => { calls.push('missing-recipe'); } },
-    { id: 'think', engine: 'codex', tiers: ['think'], run: () => { calls.push('think'); } },
-    { id: 'fast-a', engine: 'codex', tiers: ['fast'], run: (_, tier) => { calls.push(tier); return '  '; } },
-    { id: 'fast-b', engine: 'codex', tiers: ['fast'], run: (_, tier) => { calls.push(tier); throw new Error('Temporary failure'); } },
-    { id: 'fast-c', engine: 'codex', tiers: ['fast'], run: (_, tier) => { calls.push(tier); return 'done'; } },
-  ];
-  const ledger = new Ledger(path.join(dir, 'quota.json'));
-  assert.equal(await executeJob({ prompt: 'Analyze this', mode: 'fast', engine: 'codex' }, dir, { fastAccounts, ledger }), 'done');
-  assert.deepEqual(calls, ['fast', 'fast', 'fast']);
-  await assert.rejects(failover(fastAccounts.slice(0, -1), 'Hello', { mode: 'fast', ledger }), /All providers failed \(fast\).*Missing recipe.*Empty reply/);
+  const detect = async () => ['codex', 'claude'].map(name => ({ name, executable: name }));
+  const run = async (_, { command }) => {
+    calls.push(command);
+    if (command === 'codex') throw new Error('Temporary CLI failure');
+    return { stdout: 'done' };
+  };
+  const inferenceProviders = [{ id: 'gateway', run() { assert.fail('Gateway should not run'); } }];
+  const options = { detect, run, inferenceProviders, blueprints: {},
+    ledger: new Ledger(path.join(dir, 'quota.json')) };
+  await assert.rejects(executeJob({ prompt: 'Analyze this', mode: 'fast', engine: 'codex' }, dir, options),
+    /Temporary CLI failure/);
+  assert.deepEqual(calls, ['codex']);
+  assert.equal(await executeJob({ prompt: 'Analyze this', mode: 'fast' }, dir,
+    { ...options, providerStates: { 'cli:codex': false } }), 'done');
+  assert.deepEqual(calls, ['codex', 'claude']);
 });
 
 test('CLI plans from attachments and retries an empty Fast result on the next executable', async t => {

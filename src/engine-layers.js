@@ -1,5 +1,47 @@
-const PRIMARY_CLOUD_ID = 'mkm-cloud';
-const PRIMARY_PC_ID = 'mkm-pc';
+const PRIMARY_CLOUD_ID = 'cloud-a';
+const PRIMARY_PC_ID = 'pc-a';
+const NODE_ID = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
+const HOST = /^(?:[a-zA-Z0-9][a-zA-Z0-9.-]*|\[[a-fA-F0-9:.]+\]|[a-fA-F0-9]*:[a-fA-F0-9:.]+)$/;
+
+export function validateNodeSpec(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Node spec must be an object');
+  const { id, kind = raw.role === 'desktop' ? 'pc' : 'cloud',
+    role = kind === 'cloud' ? 'server' : 'desktop', url, host, ssh, concurrency = 1 } = raw;
+  if (typeof id !== 'string' || !NODE_ID.test(id)) throw new Error('Invalid node id');
+  if (!['local', 'pc', 'cloud'].includes(kind) || role !== (kind === 'cloud' ? 'server' : 'desktop')) {
+    throw new Error('Invalid node role or kind');
+  }
+  if (host !== undefined && (typeof host !== 'string' || !HOST.test(host))) throw new Error('Invalid node host');
+  const validPort = value => Number.isInteger(value) && value >= 1 && value <= 65535;
+  if (ssh !== undefined && (!ssh || typeof ssh !== 'object' || Array.isArray(ssh) ||
+      Object.keys(ssh).some(field => !['host', 'user', 'port'].includes(field)) ||
+      (ssh.host !== undefined && (typeof ssh.host !== 'string' || !HOST.test(ssh.host))) ||
+      (ssh.user !== undefined && (typeof ssh.user !== 'string' || !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(ssh.user))) ||
+      (ssh.port !== undefined && !validPort(ssh.port)))) throw new Error('Invalid SSH metadata');
+  if (url !== undefined || kind !== 'local') {
+    let endpoint;
+    try { endpoint = new URL(url); } catch { throw new Error('Invalid worker URL'); }
+    if (typeof url !== 'string' || !['https:', 'http:'].includes(endpoint.protocol) || endpoint.username ||
+        endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== '/' || kind === 'local') {
+      throw new Error('Invalid worker URL');
+    }
+  }
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw new Error('Invalid node concurrency');
+  for (const field of ['ramGb', 'diskGb', 'ramBytes', 'diskBytes', 'heavyLoadCap', 'lightLoadCap']) {
+    if (raw[field] !== undefined && (!Number.isFinite(raw[field]) || raw[field] < 0)) throw new Error(`Invalid node ${field}`);
+  }
+  if (raw.tags !== undefined && (!Array.isArray(raw.tags) || !raw.tags.every(tag => typeof tag === 'string' && tag.trim()))) {
+    throw new Error('Invalid node tags');
+  }
+  if (raw.tokenEnv !== undefined && (typeof raw.tokenEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(raw.tokenEnv))) {
+    throw new Error('Invalid worker token environment variable');
+  }
+  if (raw.workspace !== undefined && (typeof raw.workspace !== 'string' || !raw.workspace.trim() || raw.workspace.includes('\0'))) {
+    throw new Error('Invalid node workspace');
+  }
+  return { ...raw, id, kind, role, concurrency };
+}
+
 const VALID_ACCOUNT_STATES = new Set(['active', 'reserve', 'off', 'locked']);
 const VALID_LAYERS = Object.freeze(['NODES', 'AGENTS', 'INFERENCE']);
 
@@ -23,7 +65,7 @@ export function formatPcSlot(seq) {
 
 /**
  * Permanent primary node naming:
- * - Built-in primary nodes stay `mkm-cloud` and `mkm-pc`.
+ * - Built-in primary nodes stay `cloud-a` and `pc-a`.
  * - Additional secondary slots append `cloud-b`, `cloud-c`, ... or `pc-b`, `pc-c`, ...
  */
 export function formatNodeDisplayName(node, { multiCloud = false, multiPc = false } = {}) {
@@ -43,18 +85,19 @@ export function isPrimaryNode(id) {
   return key === PRIMARY_CLOUD_ID || key === PRIMARY_PC_ID;
 }
 
-export function createNodeRegistry(initialNodes = []) {
+export function createNodeRegistry(initialNodes = [], { demo = true } = {}) {
   const map = new Map();
+  const specs = new Map();
 
   function upsert(raw) {
     const id = String(raw?.id || '').trim().toLowerCase();
     if (!id) throw new Error('Node id is required');
-    const role = id === PRIMARY_PC_ID || raw.kind === 'pc' ? 'desktop' : (raw.role || 'server');
     const prev = map.get(id) || {};
+    const role = raw.role ?? prev.role ?? (id === PRIMARY_PC_ID || raw.kind === 'pc' ? 'desktop' : 'server');
     const record = {
       id,
       role,
-      kind: role === 'desktop' ? 'pc' : 'cloud',
+      kind: raw.kind ?? prev.kind ?? (role === 'desktop' ? 'pc' : 'cloud'),
       provider: raw.provider || prev.provider || (role === 'desktop' ? 'pc' : 'cloud'),
       seq: Number.isFinite(raw.seq) ? raw.seq : (prev.seq ?? (isPrimaryNode(id) ? 1 : map.size + 1)),
       permanent: isPrimaryNode(id),
@@ -81,16 +124,37 @@ export function createNodeRegistry(initialNodes = []) {
   }
 
   // Always seed permanent primary nodes unless explicitly provided in initialNodes
-  upsert({ id: PRIMARY_CLOUD_ID, role: 'server', provider: 'cloud', seq: 1, online: true, status: 'on' });
-  upsert({ id: PRIMARY_PC_ID, role: 'desktop', provider: 'pc', seq: 1, online: true, status: 'on' });
-  for (const node of initialNodes) upsert(node);
+  if (demo) {
+    upsert({ id: PRIMARY_CLOUD_ID, role: 'server', provider: 'cloud', seq: 1, online: true, status: 'on' });
+    upsert({ id: PRIMARY_PC_ID, role: 'desktop', provider: 'pc', seq: 1, online: true, status: 'on' });
+    for (const node of initialNodes) upsert(node);
+  } else {
+    for (const node of initialNodes) add(node);
+  }
+
+  function add(raw) {
+    const node = validateNodeSpec(raw);
+    if (specs.has(node.id) || map.has(node.id)) throw new Error(`Duplicate node: ${node.id}`);
+    specs.set(node.id, node);
+    return node;
+  }
 
   return {
+    add,
+    edit(id, patch) {
+      if (!specs.has(id)) throw new Error(`Unknown node: ${id}`);
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || (patch.id !== undefined && patch.id !== id)) {
+        throw new Error('Node edits cannot change the id');
+      }
+      const node = validateNodeSpec({ ...specs.get(id), ...patch, id });
+      specs.set(id, node);
+      return node;
+    },
     list() {
-      return withDisplayNames();
+      return [...withDisplayNames(), ...specs.values()];
     },
     get(id) {
-      return withDisplayNames().find(node => node.id === String(id || '').toLowerCase()) || null;
+      return specs.get(id) ?? withDisplayNames().find(node => node.id === String(id || '').toLowerCase()) ?? null;
     },
     addSecondary({ id, provider = 'cloud', role = 'server', autoIdleMinutes = 30 } = {}) {
       const existing = Array.from(map.values()).filter(n => (role === 'desktop' ? n.role === 'desktop' : n.role !== 'desktop'));
@@ -119,7 +183,7 @@ export function createNodeRegistry(initialNodes = []) {
       if (enable && cloud?.online) {
         return {
           ok: false,
-          reason: 'Refused: mkm-cloud is online. PC backup only activates when mkm-cloud is unreachable.',
+          reason: 'Refused: cloud-a is online. PC backup only activates when cloud-a is unreachable.',
         };
       }
       const pc = upsert({
@@ -132,12 +196,12 @@ export function createNodeRegistry(initialNodes = []) {
     remove(id) {
       const key = String(id || '').toLowerCase();
       if (isPrimaryNode(key)) throw new Error(`Cannot remove permanent primary node ${key}`);
-      const existing = map.get(key);
+      const existing = map.get(key) ?? specs.get(key);
       if (!existing) return false;
       if (existing.online || existing.status === 'on') {
         throw new Error(`Switch ${key} OFF before removing it`);
       }
-      return map.delete(key);
+      return map.delete(key) || specs.delete(key);
     },
   };
 }

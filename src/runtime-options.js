@@ -11,6 +11,10 @@ export async function runtimeOptions(env = process.env) {
   if (!env.AGENT_RUNTIME_MODULE) return {};
   const { default: options } = await import(pathToFileURL(resolve(env.AGENT_RUNTIME_MODULE)).href);
   if (!options || typeof options !== 'object') throw new Error('Runtime module must export an options object');
-  const { fastAccounts, accountPolicy, quota, readSources } = options;
-  return { fastAccounts, accountPolicy, quota, readSources };
+  const { providerStates, readSources } = options;
+  if (providerStates !== undefined && (!providerStates || typeof providerStates !== 'object' ||
+      Array.isArray(providerStates) || !Object.values(providerStates).every(value => typeof value === 'boolean'))) {
+    throw new Error('Provider states must be boolean enable/disable values');
+  }
+  return { providerStates, readSources };
 }

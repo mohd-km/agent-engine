@@ -13,7 +13,8 @@
     "demo": "node src/demo.js",
     "test": "node --test",
     "worker": "node src/worker.js",
-    "setup": "node src/setup.js"
+    "setup": "node src/setup.js",
+    "build": "node scripts/check-release.mjs"
   },
   "license": "MIT"
 }

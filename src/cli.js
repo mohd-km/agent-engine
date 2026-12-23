@@ -1,30 +1,39 @@
 #!/usr/bin/env node
 import { runtimeOptions, isDeterministicRead } from './runtime-options.js';
 import { WarmWorkerPool } from './warm-workers.js';
+import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import {
   answerFast,
   auditExecutionTrail,
   checkPreTool,
   checkReplyClaims,
-  computeQuotaHeadroomFeed,
   formatTrailAudit,
   resolveIntent,
+  loadBlueprints,
   loadEnv,
   loadNodes,
   localNode,
   schedule,
+  setupProvider,
   selectAdaptiveSwarmLevel,
   selectInnerTokenBankRoute,
   summarizeInnerTokenBank,
 } from './index.js';
 import { executeJob } from './worker.js';
 
-const usage = 'Usage: agent-mesh run|plan|fast|audit|steward|gate|token-bank|headroom [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] [--scars PATH] [--strict-provenance] "task"';
+const usage = `Usage:
+  agent-mesh provision <cli> --blueprints <file> [--apply] [--skill <directory>]
+  agent-mesh node add|edit <id> --spec <json-file>
+  agent-mesh run|plan|fast|audit|steward|gate|token-bank|headroom [--mode auto|fast|think] [--engine NAME] [--capability NAME] [--node PC_OR_WORKER] [--context TEXT] [--attachment PATH] [--data-dir PATH] [--local-model] [--days N] [--trail PATH] [--markdown] [--scars PATH] [--strict-provenance] "task"`;
 
 async function main() {
   const { values, positionals: [action, ...words] } = parseArgs({
     options: {
+      blueprints: { type: 'string' },
+      apply: { type: 'boolean', default: false },
+      skill: { type: 'string', multiple: true },
+      spec: { type: 'string' },
       mode: { type: 'string', default: 'auto' },
       engine: { type: 'string', default: 'auto' },
       node: { type: 'string', default: 'auto' },
@@ -43,6 +52,24 @@ async function main() {
   });
 
   await loadEnv();
+
+  if (action === 'provision') {
+    if (words.length !== 1 || !values.blueprints || !['auto', 'pc', 'cloud'].includes(values.node)) throw new Error(usage);
+    const result = await setupProvider('agent', { id: words[0], blueprintsFile: values.blueprints,
+      workspace: process.env.WORKSPACE || process.cwd(), kind: values.node === 'auto' ? (process.env.WORKER_KIND || 'local') : values.node,
+      skills: values.skill ?? [], apply: values.apply });
+    console.log(JSON.stringify(result, null, 2));
+    if (result.status === 'failed') process.exitCode = 1;
+    return;
+  }
+
+  if (action === 'node') {
+    if (words.length !== 2 || !['add', 'edit'].includes(words[0]) || !values.spec) throw new Error(usage);
+    const spec = JSON.parse(await readFile(values.spec, 'utf8'));
+    const { token, ...record } = await setupProvider('node', { action: words[0], id: words[1], spec });
+    console.log(JSON.stringify(record, null, 2));
+    return;
+  }
 
   if (action === 'steward') {
     const commandText = words.join(' ').trim();
@@ -92,13 +119,8 @@ async function main() {
 
   if (action === 'headroom') {
     const samplePrompt = words.join(' ').trim() || 'Compare two architecture options for our deployment pipeline';
-    const sampleAccounts = [
-      { id: 'codex-primary', provider: 'codex', state: 'active', quotaPct: 72 },
-      { id: 'claude-pool', provider: 'claude', state: 'active', quotaPct: 58 },
-    ];
-    const headroom = computeQuotaHeadroomFeed(sampleAccounts);
-    const ladder = selectAdaptiveSwarmLevel(samplePrompt, { headroom });
-    console.log(JSON.stringify({ headroom, ladder }, null, 2));
+    const ladder = selectAdaptiveSwarmLevel(samplePrompt);
+    console.log(JSON.stringify({ headroom: ladder.headroom, ladder }, null, 2));
     return;
   }
 
@@ -143,6 +165,7 @@ async function main() {
     return;
   }
 
+  const blueprints = await loadBlueprints(values.blueprints);
   const ramMb = Number(process.env.MIN_FREE_RAM_MB || 512);
   if (!Number.isFinite(ramMb) || ramMb < 0) throw new Error('Invalid MIN_FREE_RAM_MB');
 
@@ -153,11 +176,11 @@ async function main() {
     ...payload,
     pcRequired: intent.pcRequired,
     ramBytes: ramMb * 1024 * 1024,
-    run: () => executeJob(payload, process.env.WORKSPACE || process.cwd(), { ...runtime, pool }),
+    run: workspace => executeJob(payload, workspace, { ...runtime, pool, blueprints }),
   };
 
   try {
-    const result = await schedule(nodes, job, intent.requestedNode);
+    const result = await schedule(nodes, job, intent.requestedNode, { blueprints });
     console.log(result?.status === 'queued' ? JSON.stringify(result) : result);
   } finally { await pool.close(); }
 }
