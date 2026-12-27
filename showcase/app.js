@@ -681,7 +681,10 @@ function dispatchTask() {
 byId('dispatch-btn').addEventListener('click', dispatchTask);
 customPromptInput.addEventListener('input', () => renderLogicInspector(classifyPrompt(customPromptInput.value)));
 customPromptInput.addEventListener('keydown', event => {
-  if (event.key === 'Enter') dispatchTask();
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    dispatchTask();
+  }
 });
 attachToggle.addEventListener('change', dispatchTask);
 pcOfflineToggle.addEventListener('change', () => { renderSections(); dispatchTask(); });
