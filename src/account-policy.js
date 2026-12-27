@@ -58,7 +58,7 @@ function poolResetMs(account) {
   return Number.isFinite(ms) && ms > 0 ? ms : Infinity;
 }
 
-function poolHeadroomPct(account, now) {
+export function poolHeadroomPct(account, now) {
   if (account?.weekly || account?.fiveHour) {
     const winPct = w => {
       if (!w || typeof w !== 'object') return null;

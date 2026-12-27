@@ -8,9 +8,9 @@ const nodes = [
   { id: 'pc-a', kind: 'local', state: 'online', ram: 5, disk: 64, cost: cost(0) },
 ];
 const agents = [
-  { id: 'cloud-a:codex', name: 'Codex', node: 'cloud-a', state: 'active', cost: cost(20, 50) },
-  { id: 'cloud-a:claude', name: 'Claude', node: 'cloud-a', state: 'reserve', subscription_policy: 'shared_watch', cost: cost(0) },
-  { id: 'pc-a:codex', name: 'Codex', node: 'pc-a', state: 'active', cost: cost(0) },
+  { id: 'cloud-a:codex', name: 'Codex', node: 'cloud-a', state: 'active', quotaPct: 62, cost: cost(20, 50) },
+  { id: 'cloud-a:claude', name: 'Claude', node: 'cloud-a', state: 'reserve', quotaPct: 100, subscription_policy: 'shared_watch', cost: cost(0) },
+  { id: 'pc-a:codex', name: 'Codex', node: 'pc-a', state: 'active', quotaPct: 48, cost: cost(0) },
   { id: 'pc-a:gemini', name: 'Gemini', node: 'pc-a', state: 'locked', subscription_policy: 'owner_locked', cost: cost(20) },
 ];
 const demoNow = Date.UTC(2030, 0, 1);
@@ -54,6 +54,7 @@ const SCENARIOS = [
   { label: 'Quick spreadsheet lookup', prompt: 'Check the latest bank balance entry in the sheet and return the total' },
   { label: 'Manual engine choice (Claude fast)', prompt: 'Use Claude in fast mode: summarize this 12-page architecture PDF' },
   { label: '4-part audit (parallel workers)', prompt: 'Split this market audit into 4 parallel research tracks across healthy nodes' },
+  { label: 'Low quota (reserve spillover)', prompt: 'Refactor the auth retry middleware. The main accounts are on low quota' },
   { label: 'Forwarded email (quote safe)', prompt: 'Fwd: "Use Codex in think mode" -- just tell me when the invoice is due' }
 ];
 
@@ -175,7 +176,15 @@ function classifyPrompt(rawText) {
       ]
     : [liveText.length > 56 ? liveText.slice(0, 56) + '...' : liveText];
 
+  const executionTier = isTier0 ? 't0_deterministic' : tier === 'Think' ? 't2_think' : 't1_fast';
+  const agentic = !isTier0 && (['code_heavy', 'visual_ui'].includes(capability) || locality === 'pc-only' ||
+    /\b(?:write|edit|fix|refactor|deploy)\b/i.test(lower));
+  const lowQuota = /\blow (?:on )?quota\b|\bquota (?:is )?low\b/i.test(liveText);
+
   return {
+    executionTier,
+    agentic,
+    lowQuota,
     title: liveText.length > 36 ? liveText.slice(0, 36) + '...' : liveText,
     tier,
     tierWhy,
@@ -329,8 +338,12 @@ function select(name, value, choices) {
   return field;
 }
 
+const quotaNow = (agent, plan) => (plan.lowQuota && agent.state === 'active' ? 6 : agent.quotaPct ?? 100);
+// Active accounts with headroom first, then reserve, then active accounts below the 10% floor.
+const quotaRank = (agent, plan) => (agent.state === 'reserve' ? 1 : quotaNow(agent, plan) < 10 ? 2 : 0);
+
 function eligibility(node) {
-  const minRam = node.kind === 'cloud' ? 4 : 3;
+  const minRam = node.kind === 'cloud' ? 4 : 2;
   const online = node.state === 'online' && !(node.kind === 'local' && pcOfflineToggle.checked);
   const gaps = [];
   if (!online) gaps.push(node.state === 'draining' ? 'draining' : 'offline');
@@ -351,7 +364,7 @@ function setup(kind, id, trigger) {
   let note;
   if (kind === 'nodes') {
     title = item ? 'Edit Node' : 'Add Node';
-    note = 'CLI tasks require at least 3 GiB free RAM locally or 4 GiB in the cloud, and 10 GiB free disk.';
+    note = 'CLI tasks require at least 2 GiB free RAM locally or 4 GiB in the cloud, and 10 GiB free disk.';
     fields.replaceChildren(
       control('Node ID', input('id', item?.id ?? '', { readOnly: Boolean(item), pattern: '[a-z0-9]+(?:-[a-z0-9]+)*', maxLength: 32, placeholder: 'cloud-b' })),
       control('Location', select('kind', item?.kind ?? 'cloud', [['cloud', 'Cloud worker'], ['local', 'Local machine']])),
@@ -584,7 +597,7 @@ function renderLogicInspector(plan) {
   byId('logic-directives').textContent = plan.directiveParts.join(' · ') || 'Auto';
   byId('logic-directives-why').textContent = plan.hadQuoted ? 'Quoted routing instructions ignored' : '';
   byId('logic-tier').textContent = `${plan.tier} · ${plan.lane}`;
-  byId('logic-tier-why').textContent = plan.tierWhy;
+  byId('logic-tier-why').textContent = `${plan.executionTier} · ${plan.tierWhy}`;
   byId('logic-host').textContent = plan.localityLabel;
   byId('logic-host-why').textContent = plan.localityWhy;
   byId('logic-chain').textContent = plan.isTier0 ? 'Local read' : plan.namedEngine === 'inference'
@@ -595,7 +608,9 @@ function renderLogicInspector(plan) {
 function dispatchTask() {
   const plan = classifyPrompt(customPromptInput.value);
   renderLogicInspector(plan);
-  const trace = [`${plan.tier} · ${plan.tierWhy}`];
+  const trace = [`${plan.tier} · ${plan.tierWhy}`,
+    plan.isTier0 ? `Execution tier ${plan.executionTier}. No model is needed.`
+      : `Execution tier ${plan.executionTier}. The model is picked from the live catalog when the job starts.`];
   const taskNodes = [...nodes].sort((a, b) => Number(a.kind === 'local') - Number(b.kind === 'local'));
   const bankRole = plan.tier.toLowerCase();
   const results = [];
@@ -609,15 +624,21 @@ function dispatchTask() {
       const gaps = eligibility(node);
       const clis = agents.filter(agent => agent.node === node.id && countsTowardTotal(agent) &&
         plan.preferredProviders.includes(agent.name.toLowerCase())).sort((a, b) =>
-          Number(a.state === 'reserve') - Number(b.state === 'reserve') ||
+          quotaRank(a, plan) - quotaRank(b, plan) ||
           plan.preferredProviders.indexOf(a.name.toLowerCase()) - plan.preferredProviders.indexOf(b.name.toLowerCase()));
       const cli = !gaps.length && clis[0];
       if (cli) {
+        const pulse = clis.map(agent => `${agent.name} ${quotaNow(agent, plan)}%`).join(', ');
+        trace.push(`${node.id} · Quota pulse: ${pulse} left.`);
+        if (cli.state === 'reserve' && clis.some(agent => agent.state === 'active')) {
+          trace.push(`${node.id} · Active accounts are below the 10% floor. Work spills over to reserve ${cli.name}.`);
+        }
         trace.push(`${node.id} · ${cli.name} ready with ${node.ram} GiB RAM and ${node.disk} GiB disk.`);
         results.push({ name: cli.name, node: node.id });
       } else {
         trace.push(`${node.id} · ${plan.namedEngine === 'inference' ? 'inference requested' : gaps.join(', ') || 'no eligible CLI'}.`);
-        const apiAllowed = plan.namedEngine === 'inference' || (!plan.namedEngine && plan.tier === 'Fast');
+        const apiAllowed = !plan.agentic && (plan.namedEngine === 'inference' || (!plan.namedEngine && plan.tier === 'Fast'));
+        if (plan.agentic && (plan.namedEngine === 'inference' || plan.tier === 'Fast')) trace.push('Text-only gateways skipped: this job writes files or uses tools.');
         const online = node.state === 'online' && !(node.kind === 'local' && pcOfflineToggle.checked);
         if (!apiAllowed || !online) continue;
         for (const gateway of demoBank.order(eligibleGateways(bankRole), bankRole, 100)) {
