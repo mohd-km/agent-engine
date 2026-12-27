@@ -1971,3 +1971,18 @@ svg {
   color: #111111;
   background: #f4f4f2;
 }
+
+/* Prompt field wraps instead of clipping long text on phones (27 Dec 2026) */
+textarea.custom-prompt-input {
+  display: block;
+  box-sizing: border-box;
+  resize: none;
+  overflow: hidden;
+  min-height: 44px;
+  field-sizing: content;
+}
+@media (max-width: 640px) {
+  textarea.custom-prompt-input {
+    min-height: 64px;
+  }
+}
