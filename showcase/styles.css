@@ -1986,3 +1986,10 @@ textarea.custom-prompt-input {
     min-height: 64px;
   }
 }
+
+/* Dispatch button keeps its label on one line beside the prompt field (27 Dec 2026) */
+.custom-prompt-row .btn-dispatch {
+  white-space: nowrap;
+  flex: 0 0 auto;
+  min-width: 124px;
+}
