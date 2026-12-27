@@ -3,7 +3,9 @@ export * from './inference-policy.js';
 export * from './engine-cost.js';
 import { accountState, sharedWatch } from './account-policy.js';
 export { accountState, sharedWatch };
+import { DESKTOP_RAM_FLOOR_BYTES, isTextOnlyProvider } from './execution-tier.js';
 export { ownerLocked, selectBestAccount, updateProfile } from './account-policy.js';
+export * from './execution-tier.js';
 export { WarmWorkerPool } from './warm-workers.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -174,7 +176,7 @@ export async function failover(providers, task, { ledger = new Ledger(), mode = 
   const tried = new Set();
   let ordered = orderProviders(providers, { engine }).filter(p =>
     !p.held && !p.cooling && !p.limited &&
-    (!agentic || p.agentic === true || (p.type === 'cli' && p.agentic !== false)) &&
+    (!agentic || (!isTextOnlyProvider(p) && (p.agentic === true || (p.type === 'cli' && p.agentic !== false)))) &&
     !scorecard[p.id]?.demoted && !scorecard[p.id]?.quarantined);
   let tier = route(task, mode);
   if (mode === 'auto' && tier === 'fast') {
@@ -296,7 +298,7 @@ export async function schedule(nodes, job, mode = 'auto', { queue, heavyLoadCap,
     const missingCli = job.engine !== 'inference' && (selected && Array.isArray(cliNames) && !cliNames.includes(selected) ||
       !selected && requiresCli && eligibleClis && !eligibleClis.length);
     const missingInference = job.engine === 'inference' && Array.isArray(apiNames) && !apiNames.length;
-    if (health.freeBytes < (job.ramBytes || 0) || health.running >= capacity || loadExceeded ||
+    if (health.freeBytes < Math.max(job.ramBytes || 0, isPc(node) ? DESKTOP_RAM_FLOOR_BYTES : 0) || health.running >= capacity || loadExceeded ||
         selectedBlocked || missingCli || missingInference) {
       if (node.kind === 'cloud') cloudCapped = true;
       continue;

@@ -116,7 +116,7 @@ test('CLI plans from attachments and retries an empty Fast result on the next ex
 });
 
 function node(id, kind, { online = true, running = 0, dispatch = () => id, tags = [] } = {}) {
-  return { id, kind, tags, concurrency: 1, health: async () => ({ healthy: online, freeBytes: 100, running }), dispatch };
+  return { id, kind, tags, concurrency: 1, health: async () => ({ healthy: online, freeBytes: 4 * 1024 ** 3, running }), dispatch };
 }
 
 test('portable jobs use an online PC only with observed cloud capacity pressure', async () => {

@@ -91,9 +91,34 @@ node src/cli.js gate "[W] Updated src/cli.js and verified tests"
 
 `classifyIntent` and `classifyLane` tag each job as `light` (fast lookups and self-contained text) or `heavy` (Think reasoning, `code_heavy` tasks, and browser/PC jobs). Workers report `loadAvg1m` on `/health` and can configure separate `HEAVY_LOAD_CAP` and `LIGHT_LOAD_CAP` thresholds (or per-node `heavyLoadCap` / `lightLoadCap` values). During load spikes above the heavy cap, heavy jobs overflow to another healthy node or wait safely while light-lane tasks continue running without starving behind heavy builds.
 
+## Execution tiers, quota pulse and text-only separation
+
+Callers ask for an execution tier, never a model name. The engine resolves the model from the live provider catalog when the job starts.
+
+| Tier | Meaning | Model |
+| --- | --- | --- |
+| `t0_deterministic` | Answered by a script or a saved record | none |
+| `t1_fast` | Short lookups and self-contained text | catalog `fast` pick |
+| `t2_think` | Reasoning, multi-step and code-heavy work | catalog `think` pick |
+
+```js
+import { selectForTier } from './src/index.js';
+
+const choice = await selectForTier(providers, { execution_tier: 't2_think', capability: 'code_heavy' }, {
+  probe: account => readQuota(account),           // fresh reading right before the job starts
+  resolveModel: (account, mode) => pickFromCatalog(account, mode),
+});
+// choice: { tier, mode, provider, model, spilled, pulse, skipped }
+```
+
+- **Quota pulse.** `selectForTier` calls your `probe` for every eligible account just before a job starts. A slow or failing probe keeps the last known reading and the result is marked `stale`. Headroom is the lower of the 5-hour and weekly windows.
+- **Reserve spillover.** Active accounts go first. A reserve account is used only when every active account is below `floorPct` (default 10). `spilled: true` tells you when that happened. If there is no reserve account, the least-used active account still runs the job.
+- **Text-only vs tool-capable.** Mark stateless text gateways with `textOnly: true`. Jobs that write files, edit code, use tools or drive a browser (`write`, `browser`, `tools`, `agentic`, or a `code`, `code_heavy`, `browser`, `repo` or `shell` capability) never go to them. `failover({ agentic: true })` applies the same rule.
+- **Desktop memory floor.** The scheduler keeps at least 2 GB free on a PC node (`DESKTOP_RAM_FLOOR_BYTES`), on top of any `ramBytes` the job asks for. Cloud nodes use the job's own `ramBytes`.
+
 ## 7-day execution-trail loop auditor
 
-`agent-mesh audit` scans the trailing 7 days of JSONL execution-trail logs with zero LLM tokens. It counts queue load-holds, ranks agent runs by project, and groups repeated outcome signatures. Any agent loop that repeats 3 or more times in 7 days is flagged for promotion to a zero-token Tier-0 script or a Tier-1 local open-weight model.
+`agent-mesh audit` scans the trailing 7 days of JSONL execution-trail logs with zero LLM tokens. It counts queue load-holds, ranks agent runs by project, and groups repeated outcome signatures. Any agent loop that repeats 3 or more times in 7 days is flagged for promotion to a zero-token script or a local open-weight model.
 
 ```bash
 node src/cli.js audit --days 7 --trail data/trail.jsonl --markdown
@@ -109,7 +134,7 @@ npm run worker
 
 The worker listens on loopback by default. To connect over Tailscale, bind `WORKER_HOST` to the machine's Tailscale address. For public access, put the worker behind an HTTPS reverse proxy. Share its token only with trusted clients. Anyone with the token can submit coding tasks in the worker's workspace.
 
-On your PC, rerun setup and enter the worker URL and token, or use `nodes.example.json` as a guide. The scheduler checks free memory and open slots before dispatch. Jobs have a general free-memory floor of 512 MB, configurable with `MIN_FREE_RAM_MB`. CLI blueprints can require more free RAM and free disk. Library callers can pass `ramBytes` and capability `tags`.
+On your PC, rerun setup and enter the worker URL and token, or use `nodes.example.json` as a guide. The scheduler checks free memory and open slots before dispatch. Jobs have a general free-memory floor of 512 MB, configurable with `MIN_FREE_RAM_MB`. A desktop node always keeps 2 GB free on top of that. CLI blueprints can require more free RAM and free disk. Library callers can pass `ramBytes` and capability `tags`.
 
 The worker exposes `GET /health` and authenticated `POST /run`. It uses its own `WORKSPACE` for every request. Set `NODES_CONFIG` to choose a different node file.
 

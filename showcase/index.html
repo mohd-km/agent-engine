@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
+  <link rel="icon" type="image/png" href="./favicon.png?v=20261224" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <title>Multi-Node Agent Engine | Mohammed KM</title>
     <meta
       name="description"
@@ -22,10 +22,12 @@
       href="https://fonts.googleapis.com/css2?family=Caudex:wght@400;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/mkm-topbar.css?v=20261223-f1" />
-    <link rel="stylesheet" href="/mkm-typography.css?v=20261223-f1" />
-    <link rel="stylesheet" href="/styles.css?v=20261223-f1" />
-  </head>
+    <link rel="stylesheet" href="/mkm-topbar.css?v=20261227" />
+    <link rel="stylesheet" href="/mkm-typography.css?v=20261227" />
+    <link rel="stylesheet" href="/styles.css?v=20261227" />
+  <link rel="stylesheet" href="./mkm-uniform.css?v=20261227" />
+  <script src="./mkm-uniform-nav.js?v=20261227" defer></script>
+</head>
   <body>
     <header class="mkm-topbar">
       <div class="mkm-topbar-inner">
@@ -57,7 +59,7 @@
         <div class="container">
           <div class="eyebrow">OPEN-SOURCE ENGINE</div>
           <h1 class="hero-title">Multi-Node Agent Engine</h1>
-          <p class="hero-thesis">The Multi-Node Agent Engine assigns work to a computer and an assistant based on the files, tools and resources the job needs. A code review can run on a server while work that needs local files waits for a laptop to reconnect. Its decision record shows which options it ruled out, where the job can run and when it needs to wait.</p>
+          <p class="hero-thesis">The Multi-Node Agent Engine assigns work to a computer and an assistant based on the files, tools and resources the job needs. Each job asks for a level of effort, not a model name, and the engine picks the model from the live catalog. It reads each account's remaining quota just before a job starts and moves work to a reserve account only when the main ones run low. Text-only services never get jobs that write files, run code or use a browser. Its decision record shows what it ruled out, where the job can run and when it needs to wait.</p>
           <div class="hero-actions">
             <a href="#prototype" class="btn btn-primary">Sample dispatch</a>
           </div>
@@ -130,7 +132,7 @@
                       <text id="svg-s1-sub" x="28" y="102" font-size="11.5" fill="#475569">Check known wording</text>
                     </g>
 
-                    <!-- Stage 2: RAM & Node Auto-Router -->
+                    <!-- RAM and node auto-router -->
                     <g id="svg-stage-2" class="svg-stage-box">
                       <rect x="230" y="34" width="174" height="88" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.6" />
                       <text x="244" y="57" font-size="10.5" font-weight="600" fill="#64748b" letter-spacing="0.06em">2. HOST AUTO-ROUTER</text>
@@ -380,7 +382,7 @@
           <div class="steps-grid steps-grid-4">
             <article class="step-card step-indigo">
               <h3>Register compute nodes</h3>
-              <p>Add or edit a local machine or remote worker. The engine checks free RAM, free disk and open slots before sending a task.</p>
+              <p>Add or edit a local machine or remote worker. The engine checks free RAM, free disk and open slots before sending a task. A desktop always keeps 2 GB of memory free.</p>
             </article>
             <article class="step-card step-amber">
               <h3>Prepare coding CLIs locally</h3>
@@ -392,7 +394,7 @@
             </article>
             <article class="step-card step-violet">
               <h3>Configure inference APIs</h3>
-              <p>Before calling an AI service, the engine checks the request, its complexity, where it can run and which services are available. It compares price, speed and quality. A model drops out if another matches it on every measure and improves on at least one.</p>
+              <p>Before calling an AI service, the engine checks the request, its complexity, where it can run and which services are available. It compares price, speed and quality. A model drops out if another matches it on every measure and improves on at least one. Jobs ask for an effort level (instant, fast or think), and the model is chosen from the live catalog.</p>
             </article>
           </div>
 
@@ -404,12 +406,12 @@
                 <p>A short file preview can reveal a more involved task.</p>
               </article>
               <article class="safeguard-card">
-                <h4>2. API Cooldowns and Local Sign-In</h4>
-                <p>Quoted instructions do not override the routing choice. When a provider asks the engine to wait, other eligible services can still take work.</p>
+                <h4>2. Quota Pulse and Reserve Spillover</h4>
+                <p>Just before a job starts, the engine reads each account's remaining quota. Reserve accounts take work only when every main account is low. A provider that asks the engine to wait is skipped.</p>
               </article>
               <article class="safeguard-card">
-                <h4>3. Fast-Lane Failure Discipline</h4>
-                <p>The available service depends on the work the request needs and the tools each service supports.</p>
+                <h4>3. Text-Only vs Tool-Capable Services</h4>
+                <p>Text-only services never receive jobs that edit files, run code or drive a browser. Only tool-capable agents take those.</p>
               </article>
               <article class="safeguard-card">
                 <h4>4. Offline PC Queue</h4>
@@ -604,7 +606,7 @@
       </div>
     </footer>
 
-    <script type="module" src="/app.js?v=20261223-f1"></script>
-    <script defer src="/section-nav.js?v=20261223-f1"></script>
+    <script type="module" src="/app.js?v=20261227"></script>
+    <script defer src="/section-nav.js?v=20261227"></script>
   </body>
 </html>
