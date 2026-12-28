@@ -50,9 +50,15 @@ async function main() {
       markdown: { type: 'boolean', default: false },
       scars: { type: 'string' },
       'strict-provenance': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
     },
     allowPositionals: true,
   });
+
+  if (values.help) {
+    console.log(usage);
+    return;
+  }
 
   if (values['shared-watch']) {
     if (!values.spec) throw new Error('Supply --spec with local observations');

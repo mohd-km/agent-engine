@@ -75,7 +75,7 @@ export async function claim(file, fn, { waitMs = 0 } = {}) {
     try {
       handle = await fs.open(lock, 'wx', 0o600);
     } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
+      if (error.code !== 'EEXIST' && !(process.platform === 'win32' && error.code === 'EPERM')) throw error;
       if (Date.now() >= deadline) throw new Error('File is claimed: ' + file);
       await delay(20);
     }

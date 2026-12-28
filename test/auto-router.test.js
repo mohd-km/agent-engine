@@ -124,6 +124,7 @@ test('CLI resolves contextual tier and engine, uses cloud first, and pins PC wor
   const running = new Promise(resolve => { entered = resolve; });
   const server = createWorker({
     token: 'test-token', maxConcurrency: 1,
+    detect: async () => [{ name: 'custom-cli' }, { name: 'codex' }],
     execute: async job => {
       jobs.push(job);
       if (job.prompt === 'Hold slot') {
@@ -143,12 +144,33 @@ test('CLI resolves contextual tier and engine, uses cloud first, and pins PC wor
     await writeFile(join(dir, 'nodes.json'), JSON.stringify(config));
     const fake = '#!/bin/sh\nprintf "%s:" "${0##*/}"\n/bin/cat\n';
     for (const name of ['custom-cli', 'codex']) {
-      const file = join(dir, name);
-      await writeFile(file, fake);
-      await chmod(file, 0o755);
+      if (process.platform === 'win32') {
+        const script = join(dir, `${name}-impl.mjs`);
+        await writeFile(script, `let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>process.stdout.write(${JSON.stringify(name + ':')}+d));`);
+        await writeFile(join(dir, `${name}.cmd`), `@echo off\r\n"${process.execPath}" "${script}"\r\n`);
+      } else {
+        const file = join(dir, name);
+        await writeFile(file, fake);
+        await chmod(file, 0o755);
+      }
     }
+    const bpFile = join(dir, 'blueprints.json');
+    await writeFile(bpFile, JSON.stringify({
+      codex: {
+        binary: 'codex',
+        healthProbe: { cmd: 'codex', args: ['login', 'status'], okPattern: '^Logged in\\b' },
+        skillsTarget: '~/.agents/skills',
+        minPcRamGb: 0,
+        minCloudRamGb: 0,
+        minDiskGb: 0,
+      },
+    }));
+    const baseEnv = process.platform === 'win32'
+      ? { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, PATHEXT: process.env.PATHEXT }
+      : {};
+    const winSys = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32') : '';
     const invoke = (...args) => exec(process.execPath, [cli, ...args], {
-      cwd: dir, env: { PATH: dir, CLI_CMD: 'custom-cli', MIN_FREE_RAM_MB: '0' },
+      cwd: dir, env: { ...baseEnv, PATH: [dir, winSys].filter(Boolean).join(process.platform === 'win32' ? ';' : ':'), CLI_CMD: 'custom-cli', MIN_FREE_RAM_MB: '0', AGENT_BLUEPRINTS: bpFile },
     });
     const text = 'Mode: auto. Engine: Codex. Take another look.';
     const options = ['--mode', 'fast', '--engine', 'claude', '--context', 'Payment records'];

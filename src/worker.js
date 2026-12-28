@@ -3,6 +3,7 @@ import { accountState } from './account-policy.js';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { realpathSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { accountPolicies, runtimeOptions, isDeterministicRead } from './runtime-options.js';
@@ -121,7 +122,11 @@ export async function executeJob(job, workspace, {
   }
   return (await failover(named ? clis : [...clis, ...apis()], job.prompt, { ...options, capability })).result;
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+let isEntrypoint = false;
+try {
+  isEntrypoint = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+} catch {}
+if (isEntrypoint) {
   await loadEnv();
   const server = createWorker(await runtimeOptions());
   server.listen(Number(process.env.WORKER_PORT || 8787), process.env.WORKER_HOST || '127.0.0.1',()=>console.log(`Worker listening on ${server.address().address}:${server.address().port}`));

@@ -16,7 +16,7 @@ node src/cli.js plan "How many files changed?"
 node src/cli.js run "Analyse this project's architecture"
 ```
 
-Setup detects installed tools and asks where you want tasks to run. It writes `.env` and `nodes.json` and asks before it replaces either file. To inspect installed tools without writing configuration, run `node src/setup.js --non-interactive --check`.
+Setup detects installed tools and asks where you want tasks to run. It writes `.env` and `nodes.json` and asks before it replaces either file. To inspect installed tools without writing configuration, run `node src/setup.js --non-interactive --check`. Examples below invoke `node src/cli.js` directly; run `npm link` if you want the `agent-mesh` command on your `PATH`.
 
 ## The four routing gates
 
@@ -229,7 +229,7 @@ Agent Engine grew out of the [Digital Brain Architecture](https://brain.mohammed
 | **Telegram Agent Control Desk** | Mobile chat front door with allowlist auth, inline Approve/Decline buttons, and briefings | [telegram.mohammed-km.in](https://telegram.mohammed-km.in) | [mohd-km/telegram-agent](https://github.com/mohd-km/telegram-agent) |
 | **Call Agent (Voice Agent Bridge)** | Three-lane PSTN phone assistant with owner, guest, and outbound lanes plus unified call + WhatsApp contact memory | [call.mohammed-km.in](https://call.mohammed-km.in) | [mohd-km/voice-agent-bridge](https://github.com/mohd-km/voice-agent-bridge) |
 | **Live Voice Assistant** | Direct browser-to-ElevenLabs WebRTC orb with standing token pool prefetch, hardware AEC barge-in, and warm workers | [talk.mohammed-km.in](https://talk.mohammed-km.in) | [mohd-km/live-voice-assistant](https://github.com/mohd-km/live-voice-assistant) |
-MIT license.
+
 ## Local runtime options
 
 Set `AGENT_RUNTIME_MODULE=./runtime.mjs` to load a trusted local module for provider enable/disable state and read-only sources. Keys and API models still come from the environment.
@@ -255,3 +255,5 @@ Standalone reads such as `show my tasks` and `sync health` can use local sources
 `INFERENCE_POLICY` is a JSON object keyed by provider ID. Each value is `active`, `reserve` or `off`. For example, `{"groq":"reserve","openrouter":"off"}` puts Groq behind active providers and omits OpenRouter from discovery and child credentials. Changes through `setupProvider` update the supplied environment for the current process. Removal disables routing without deleting stored credentials.
 
 `summarizeCosts({ agents, nodes, inference })` totals unrounded amounts before converting to whole currency units. It caches the ECB cross rate in `data/fx-rate-cache.json` and keeps the last usable quote offline. The static demo uses a fixed sample rate. Desktop sync, custom account storage and VM start and stop operations use caller-supplied adapters.
+
+MIT license.

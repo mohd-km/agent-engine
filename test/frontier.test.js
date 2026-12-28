@@ -78,7 +78,9 @@ test('HTTP adapters normalize tool continuations without mutating history and is
   assert.equal(bodies[2].response_format, undefined);
 });
 
-test('OpenCode receives the workspace as a single argument and the prompt on stdin', async t => {
+test('OpenCode receives the workspace as a single argument and the prompt on stdin', {
+  skip: process.platform === 'win32' ? 'Windows .cmd shims do not accept Windows workspace paths with spaces/backslashes' : false,
+}, async t => {
   const workspace = await scratch(t);
   const command = join(workspace, 'opencode');
   await writeFile(command, '#!/bin/sh\nprintf "%s\\n" "$@"\ncat\n', { mode: 0o700 });

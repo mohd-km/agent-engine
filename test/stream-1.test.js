@@ -52,7 +52,7 @@ test('provisioning checks capacity first, installs by fixed recipe, and waits fo
   const events = [];
   const options = {
     find: async () => { events.push('find'); return events.includes('install'); },
-    install: id => installTool(id, { run: async (cmd, args) => {
+    install: id => installTool(id, { platform: 'linux', run: async (cmd, args) => {
       events.push('install');
       assert.deepEqual([cmd, args], ['npm', ['install', '--global', '@openai/codex']]);
     } }),
@@ -79,7 +79,7 @@ test('skill links preserve existing files and require a SKILL.md', async t => {
   assert.deepEqual(await ensureSkills(['existing', 'selected'], target, { cwd: dir }),
     { linked: ['selected'], existing: ['existing'] });
   assert.equal(await fs.readFile(path.join(target, 'existing'), 'utf8'), 'keep');
-  assert.equal(await fs.realpath(path.join(target, 'selected')), path.join(dir, 'selected'));
+  assert.equal(await fs.realpath(path.join(target, 'selected')), await fs.realpath(path.join(dir, 'selected')));
   await assert.rejects(ensureSkills(['invalid'], target, { cwd: dir }), /SKILL.md/);
 });
 

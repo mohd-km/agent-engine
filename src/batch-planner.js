@@ -38,14 +38,14 @@ export function planBatch(tasks, { activeScopes = [], repository, worktreeRoot, 
   if (!writers.length) return plans;
   if (!repository || !worktreeRoot) throw new Error('Write tasks need a repository and an existing worktree root');
 
-  const checkout = realpathSync(repository);
-  const root = realpathSync(worktreeRoot);
+  const checkout = realpathSync.native(repository);
+  const root = realpathSync.native(worktreeRoot);
   const relative = path.relative(checkout, root);
   if (!relative || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep))) {
     throw new Error('Worktree root must be outside the source checkout');
   }
   const git = (...args) => execFileSync('git', ['-C', checkout, ...args], { encoding: 'utf8' }).trim();
-  if (realpathSync(git('rev-parse', '--show-toplevel')) !== checkout) throw new Error('Repository must be a Git checkout root');
+  if (realpathSync.native(git('rev-parse', '--show-toplevel')) !== checkout) throw new Error('Repository must be a Git checkout root');
   const commit = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}');
   for (const plan of writers) {
     const destination = path.join(root, 'batch-' + plan.task.id.toLowerCase());

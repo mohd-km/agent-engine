@@ -9,6 +9,15 @@ import path from 'node:path';
 import { classifyIntent, failover, fanout, Ledger, planBatch, Queue, resolveIntent, schedule } from '../src/index.js';
 import { executeJob } from '../src/worker.js';
 
+const STRIP_ENV_PATTERN = /^(?:OPENAI|ANTHROPIC|GEMINI|GOOGLE|OPENROUTER|AI_GATEWAY|VERCEL_GATEWAY|CLOUDFLARE_AI|NVIDIA|GROQ|SAMBANOVA|OPENAI_COMPATIBLE|CLOUD_NODE|OLLAMA|LOCAL_MODEL)_|^(?:CLI_CMD|NODES_CONFIG|AGENT_ACCOUNTS|AGENT_RUNTIME_MODULE|INFERENCE_POLICY|GATEWAY_POLICY|SHARED_QUOTA_FILE)$/;
+function isolatedEnv(dir = '', extra = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) if (!STRIP_ENV_PATTERN.test(k)) env[k] = v;
+  const winSys = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32') : '';
+  env.PATH = [dir, winSys].filter(Boolean).join(path.delimiter);
+  return Object.assign(env, extra);
+}
+
 async function scratch(t) {
   const dir = await mkdtemp(path.join(tmpdir(), 'safeguards-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -33,8 +42,14 @@ test('attachment previews stop at 4096 bytes and skip paths outside the local ro
   await mkdir(root);
   await writeFile(path.join(root, 'short.txt'), 'é'.repeat(2048) + ' architecture');
   await writeFile(path.join(dir, 'other.txt'), 'architecture');
-  await symlink(path.join(dir, 'other.txt'), path.join(root, 'link.txt'));
-  for (const file of ['short.txt', '../other.txt', 'link.txt']) {
+  const files = ['short.txt', '../other.txt'];
+  try {
+    await symlink(path.join(dir, 'other.txt'), path.join(root, 'link.txt'));
+    files.push('link.txt');
+  } catch (error) {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+  }
+  for (const file of files) {
     assert.equal(classifyIntent(followup, { attachmentRoot: root, attachments: [{ path: file }] }).tier, 'fast', file);
   }
 });
@@ -101,14 +116,23 @@ test('Fast isolates explicit CLI routes and skips disabled CLIs', async t => {
 test('CLI plans from attachments and retries an empty Fast result on the next executable', async t => {
   const dir = await scratch(t);
   await writeFile(path.join(dir, 'notes.csv'), 'payment records');
-  for (const [file, body] of [['first-agent', 'exit 0'], ['codex', "printf 'backup reply'"]]) {
-    const executable = path.join(dir, file);
-    await writeFile(executable, '#!/bin/sh\n' + body + '\n');
-    await chmod(executable, 0o755);
+  for (const [file, shBody, jsBody] of [
+    ['first-agent', 'exit 0', 'process.exit(0);'],
+    ['codex', "printf 'backup reply'", "process.stdout.write('backup reply');"],
+  ]) {
+    if (process.platform === 'win32') {
+      const script = path.join(dir, `${file}-impl.mjs`);
+      await writeFile(script, jsBody);
+      await writeFile(path.join(dir, `${file}.cmd`), `@echo off\r\n"${process.execPath}" "${script}"\r\n`);
+    } else {
+      const executable = path.join(dir, file);
+      await writeFile(executable, '#!/bin/sh\n' + shBody + '\n');
+      await chmod(executable, 0o755);
+    }
   }
   const cli = new URL('../src/cli.js', import.meta.url);
   const invoke = (...args) => execFileSync(process.execPath, [fileURLToPath(cli), ...args], {
-    cwd: dir, env: { PATH: dir, CLI_CMD: 'first-agent', MIN_FREE_RAM_MB: '0' }, encoding: 'utf8',
+    cwd: dir, env: isolatedEnv(dir, { CLI_CMD: 'first-agent', MIN_FREE_RAM_MB: '0' }), encoding: 'utf8',
   }).trim();
   const intent = JSON.parse(invoke('plan', '--attachment', 'notes.csv', followup));
   assert.equal(intent.tier, 'think');
@@ -174,7 +198,7 @@ test('batch plans pin real detached Git worktrees and reserve scopes while worke
   const running = fanout(tasks, async (task, { worktree }) => {
     if (!worktree) return 'read only';
     execFileSync('git', worktree.args, { stdio: 'pipe' });
-    return git('worktree', 'list', '--porcelain').includes(worktree.path);
+    return git('worktree', 'list', '--porcelain').includes(worktree.path.replaceAll('\\', '/'));
   }, options);
   await assert.rejects(fanout([{ id: 'three', scope: 'src/main.js' }], assert.fail, options), /Overlapping write scope/);
   assert.deepEqual((await running).map(result => result.value), [true, true, 'read only']);
@@ -207,7 +231,7 @@ test('Universal Context Link is opt-in, read-only and ignores private or ambiguo
 
 test('CLI plan classifies the request, ignores quoted cues and accepts a capability override', () => {
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
-  const plan = (...args) => JSON.parse(execFileSync(process.execPath, [cli, 'plan', ...args], { encoding: 'utf8' }));
+  const plan = (...args) => JSON.parse(execFileSync(process.execPath, [cli, 'plan', ...args], { env: isolatedEnv(), encoding: 'utf8' }));
   assert.equal(plan('Design a responsive layout').capability, 'visual_ui');
   assert.equal(plan('Summarize this document').capability, 'long_doc');
   assert.equal(plan('Refactor the layout module').capability, 'code_heavy');
@@ -235,20 +259,21 @@ test('Auto promotes a healthy capability match and keeps opt-in and reserve acco
   assert.equal((await run({ engine: 'opt-in' })).provider, 'opt-in');
 });
 
-test('worker honors auto, saved order and a named CLI with fake executables', async t => {
+test('worker honors auto, saved order and a named CLI with fake executables', {
+  skip: process.platform === 'win32' ? 'Windows .cmd shims do not pass prompt strings on argv' : false,
+}, async t => {
   const dir = await scratch(t);
-  const originalPath = process.env.PATH;
-  const originalCli = process.env.CLI_CMD;
+  const saved = { ...process.env };
   t.after(() => {
-    process.env.PATH = originalPath;
-    if (originalCli === undefined) delete process.env.CLI_CMD;
-    else process.env.CLI_CMD = originalCli;
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
   });
   for (const name of ['claude', 'gemini']) {
     await writeFile(path.join(dir, name), '#!/bin/sh\nprintf "%s" ' + name, { mode: 0o755 });
   }
-  process.env.PATH = dir;
-  delete process.env.CLI_CMD;
+  const next = isolatedEnv(dir);
+  for (const k of Object.keys(process.env)) if (!(k in next)) delete process.env[k];
+  Object.assign(process.env, next);
   const ledger = new Ledger(path.join(dir, 'quota.json'));
   const run = (engine, mode) => executeJob({ prompt: 'Design a responsive layout', engine, mode }, dir, { ledger });
   assert.equal(await run('auto', 'fast'), 'gemini');
