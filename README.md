@@ -116,6 +116,53 @@ const choice = await selectForTier(providers, { execution_tier: 't2_think', capa
 - **Text-only vs tool-capable.** Mark stateless text gateways with `textOnly: true`. Jobs that write files, edit code, use tools or drive a browser (`write`, `browser`, `tools`, `agentic`, or a `code`, `code_heavy`, `browser`, `repo` or `shell` capability) never go to them. `failover({ agentic: true })` applies the same rule.
 - **Desktop memory floor.** The scheduler keeps at least 2 GB free on a PC node (`DESKTOP_RAM_FLOOR_BYTES`), on top of any `ramBytes` the job asks for. Cloud nodes use the job's own `ramBytes`.
 
+## Autonomy, parallel front door, review and job controls
+
+Five small building blocks, each usable on its own from `src/index.js`.
+
+### Per-project autonomy gate
+
+Every project is `manual` unless `projects.json` says `autonomy: auto`. A background job for a manual project is refused with code `AUTONOMY_MANUAL`, unless it carries an `approval` reference for that one run. Foreground work always runs. The worker applies the gate to any `POST /run` body with `background: true`.
+
+```js
+import { checkDispatch } from './src/index.js';
+checkDispatch({ project: 'client-portal', projects, background: true });
+// { allowed: false, autonomy: 'manual', code: 'AUTONOMY_MANUAL', reason: 'Project client-portal is manual. ...' }
+```
+
+### Front door and parallel spawning
+
+`decompose(request)` splits a numbered list, or parts joined by `;` and `then`, into subtasks. Each gets a lane: `code`, `write`, `browse` or `text`. Parts that start with "then" wait for the part before them; `waves(subtasks)` groups the rest to run together.
+
+`planParallelSpawn(subtasks, { accounts, nodes, probe })` plans one wave across cloud and PC nodes:
+
+- **One live quota pulse** for the whole batch, right before spawning. A slow probe keeps the last reading and is marked stale.
+- **Reserve spillover.** `perAccountLimit` (default 2) stops one account taking the whole batch. When main accounts are busy or low, work spills to `reserve` accounts.
+- **Text-only exclusion.** A text-only API never takes `code`, `write` or `browse` work. If nothing else is free, the subtask is blocked, not downgraded.
+
+### Cross-harness diff review and stuck-agent rescue
+
+`buildReviewPacket({ diff, author, reviewers })` sends a diff to a reviewer from a different harness than the author. The reviewer is read-only and gets a sceptical brief. Diffs up to 12,000 characters go inline; larger ones include a safe `git diff` command so the reviewer collects them itself. `parseReview(reply)` fails closed: an unreadable reply or any high-severity finding means `changes`.
+
+`detectStuck(job)` flags a job with no progress for 10 minutes or the same error 3 times. `buildReviewPacket({ mode: 'rescue', errors })` hands the work so far to the second harness for a root cause and the smallest next step.
+
+### Mid-flight job controls
+
+`createJobControls()` gives `steer` (add a note to a live job), `cancel`, `retry` (with a limit), `switchMachine` (cloud to PC or back, restarting from the last checkpoint) and `diff`. `createJobControlHandler(controls, { token })` exposes them over HTTP behind a bearer token:
+
+| Route | Action |
+| --- | --- |
+| `GET /jobs/:id` | Job state and history |
+| `GET /jobs/:id/diff` | Diff with inline or self-collect sizing |
+| `POST /jobs/:id/steer` | `{ "note": "..." }` |
+| `POST /jobs/:id/cancel` | Cancel a queued or running job |
+| `POST /jobs/:id/retry` | Requeue a failed or cancelled job |
+| `POST /jobs/:id/switch` | `{ "machine": "cloud" \| "pc" }` |
+
+### Friction-to-repair scanner
+
+`scanFriction(events)` reads an event log with plain code and zero tokens. It groups repeated failures by a normalised signature (numbers, IDs and paths removed), and turns each cluster of 3 or more into a repair proposal, such as raising a timeout, refreshing a credential or backing off before a rate limit.
+
 ## 7-day execution-trail loop auditor
 
 `agent-mesh audit` scans the trailing 7 days of JSONL execution-trail logs with zero LLM tokens. It counts queue load-holds, ranks agent runs by project, and groups repeated outcome signatures. Any agent loop that repeats 3 or more times in 7 days is flagged for promotion to a zero-token script or a local open-weight model.
@@ -226,11 +273,26 @@ Agent Engine grew out of the [Digital Brain Architecture](https://brain.mohammed
 | **Deep Research Report Desk** | Report-first research workspace with inline SVG charts to ingest new ideas into your brain | [desk.mohammed-km.in](https://desk.mohammed-km.in) | [mohd-km/research-desk](https://github.com/mohd-km/research-desk) |
 | **Software Build Pipeline** | Staged Idea -> Spec -> Approve -> Build -> Verify cockpit for software projects | [builder.mohammed-km.in](https://builder.mohammed-km.in) | [mohd-km/build-pipeline](https://github.com/mohd-km/build-pipeline) |
 | **Personal Network and People Graph** | Human-first personal CRM for circles, warm intro paths, meeting prep, and opportunities | [people.mohammed-km.in](https://people.mohammed-km.in) | [mohd-km/people-network](https://github.com/mohd-km/people-network) |
-| **Telegram Agent Control Desk** | Mobile chat front door with allowlist auth, inline Approve/Decline buttons, and briefings | [telegram.mohammed-km.in](https://telegram.mohammed-km.in) | [mohd-km/telegram-agent](https://github.com/mohd-km/telegram-agent) |
+| **Telegram Agent Control Desk** (optional) | Optional standalone mobile chat with allowlist auth, inline Approve and Decline buttons and briefings. The engine runs fully without it. | [telegram.mohammed-km.in](https://telegram.mohammed-km.in) | [mohd-km/telegram-agent](https://github.com/mohd-km/telegram-agent) |
 | **Call Agent (Voice Agent Bridge)** | Three-lane PSTN phone assistant with owner, guest, and outbound lanes plus unified call + WhatsApp contact memory | [call.mohammed-km.in](https://call.mohammed-km.in) | [mohd-km/voice-agent-bridge](https://github.com/mohd-km/voice-agent-bridge) |
 | **Live Voice Assistant** | Direct browser-to-ElevenLabs WebRTC orb with standing token pool prefetch, hardware AEC barge-in, and warm workers | [talk.mohammed-km.in](https://talk.mohammed-km.in) | [mohd-km/live-voice-assistant](https://github.com/mohd-km/live-voice-assistant) |
 
-## Local runtime options
+## Configuration
+
+Every setting lives in `.env` (copy `.env.example`) or in small JSON files next to it. Nothing in the package points at a personal path, account, address or machine name. The main settings:
+
+| Setting | Purpose |
+| --- | --- |
+| `CLI_CMD` | Preferred coding tool command. Setup fills this in. |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, gateway keys | Optional API providers. Each `*_FAST_MODEL` and `*_THINK_MODEL` is a runtime choice; code never names a model. |
+| `NODES_CONFIG` | Machines that can run work (see `nodes.example.json`). |
+| `AGENT_ACCOUNTS` | Account states: `active`, `reserve`, `off` or `locked`. |
+| `PROJECTS_CONFIG` | Per-project autonomy (see `projects.example.json`). Unlisted projects are manual. |
+| `INFERENCE_POLICY` | JSON map of provider ID to `active`, `reserve` or `off`. |
+| `WORKER_TOKEN`, `WORKER_HOST`, `WORKER_PORT`, `WORKER_CONCURRENCY`, `WORKER_KIND` | Optional cloud or PC worker. |
+| `AGENT_RUNTIME_MODULE` | Trusted local module for provider switches and read-only sources. |
+
+### Local runtime options
 
 Set `AGENT_RUNTIME_MODULE=./runtime.mjs` to load a trusted local module for provider enable/disable state and read-only sources. Keys and API models still come from the environment.
 

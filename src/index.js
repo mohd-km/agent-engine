@@ -36,6 +36,11 @@ export { DESTRUCTIVE_SHELL_PATTERNS, checkPreTool, extractPreToolTargets, loadSc
 export { PROVENANCE_TAGS, checkProvenance, checkReplyClaims, parseProvenance, tagProvenance, verifyFiles } from './result-gate.js';
 export { DEFAULT_PRIORITY_LIMITS, TIER_LABELS, canAdmitPriorityJob, scorePriority, sortQueueByPriority } from './priority.js';
 export { dedupePromptBlocks } from './routing-context.js';
+export { AUTONOMY_MODES, DEFAULT_AUTONOMY, assertDispatchAllowed, checkDispatch, loadProjectPolicies, projectAutonomy } from './autonomy-gate.js';
+export { LANES, decompose, laneFor, planParallelSpawn, waves } from './front-door.js';
+export { INLINE_DIFF_MAX_CHARS, REVIEW_TOOLS, buildReviewPacket, detectStuck, parseReview, pickReviewer, sizeDiff } from './diff-review.js';
+export { JOB_STATES, MACHINES, createJobControlHandler, createJobControls } from './job-controls.js';
+export { formatFrictionReport, repairFor, scanFriction, signatureOf } from './friction-scanner.js';
 export {
   ENGINE_LAYERS,
   PRIMARY_NODE_IDS,

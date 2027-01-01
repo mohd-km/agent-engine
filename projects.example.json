@@ -1,0 +1,10 @@
+{
+  "projects": {
+    "nightly-reports": {
+      "autonomy": "auto"
+    },
+    "client-portal": {
+      "autonomy": "manual"
+    }
+  }
+}

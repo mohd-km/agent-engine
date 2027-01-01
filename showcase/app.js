@@ -615,7 +615,13 @@ function dispatchTask() {
   const bankRole = plan.tier.toLowerCase();
   const results = [];
   let failedApi;
-  if (plan.isTier0) {
+  const heldByGate = byId('background-manual-toggle').checked && !plan.isTier0;
+  if (plan.locality === 'parallel' && !heldByGate) {
+    trace.push(`Front door · ${plan.workers.length || 4} subtasks planned after one quota pulse. Text-only services stay off code, write and browse lanes.`);
+  }
+  if (heldByGate) {
+    trace.push('Autonomy gate · this project is manual. The background run is refused until the project opts in (autonomy: auto) or you approve this one run.');
+  } else if (plan.isTier0) {
     trace.push('Answered with the local status fixture.');
     results.push({ name: 'Local read', node: 'pc-a' });
   } else {
@@ -659,7 +665,7 @@ function dispatchTask() {
       if (results.length && plan.locality !== 'parallel') break;
     }
   }
-  if (!results.length) trace.push(plan.locality === 'pc-only' && pcOfflineToggle.checked
+  if (!results.length && !heldByGate) trace.push(plan.locality === 'pc-only' && pcOfflineToggle.checked
     ? 'PC offline. Task queued for the local machine.' : 'No eligible route. Check node capacity, sign-in or API configuration.');
   byId('decision-log').replaceChildren(...trace.map(entry => element('li', entry)));
   const cards = results.map(({ name, node }, index) => {
@@ -670,9 +676,9 @@ function dispatchTask() {
   });
   byId('workers-list').replaceChildren(...(cards.length ? cards : [element('div', 'No worker dispatched.', 'log-placeholder')]));
   byId('worker-count-badge').textContent = `${results.length} ${results.length === 1 ? 'worker' : 'workers'}`;
-  byId('decision-summary-badge').textContent = results.length ? (failedApi ? 'Failover' : 'Complete') : 'Held';
+  byId('decision-summary-badge').textContent = results.length ? (failedApi ? 'Failover' : 'Complete') : (heldByGate ? 'Needs opt-in' : 'Held');
   const [first] = results;
-  byId('flow-route-badge').textContent = first ? `${first.node} · ${first.name}` : 'No eligible route';
+  byId('flow-route-badge').textContent = first ? `${first.node} · ${first.name}` : (heldByGate ? 'Held by the autonomy gate' : 'No eligible route');
   updateFlowSvg({ s1Title: plan.tier, s1Sub: plan.lane, s2Title: first?.node ?? 'Held',
     s2Sub: 'Free RAM and disk', s3Title: first?.name ?? 'Unavailable', s3Sub: failedApi ? '429 failover' : 'Route checked',
     s4Title: first ? 'Complete' : 'Held', s4Sub: 'Simulated output', status: first ? (failedApi ? 'warn' : 'ok') : 'blocked' });
@@ -687,6 +693,7 @@ customPromptInput.addEventListener('keydown', event => {
   }
 });
 attachToggle.addEventListener('change', dispatchTask);
+byId('background-manual-toggle').addEventListener('change', dispatchTask);
 pcOfflineToggle.addEventListener('change', () => { renderSections(); dispatchTask(); });
 byId('sim-429-toggle').addEventListener('change', dispatchTask);
 byId('try-inference').addEventListener('click', () => {

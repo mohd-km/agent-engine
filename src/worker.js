@@ -6,6 +6,7 @@ import path from 'node:path';
 import { realpathSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { checkDispatch, loadProjectPolicies } from './autonomy-gate.js';
 import { accountPolicies, runtimeOptions, isDeterministicRead } from './runtime-options.js';
 import { cliName, detectClis, runCli } from './cli-runner.js';
 import { orderProviders, route, engineDirective, classifyCapability, configuredProviders, createDualTokenBank, failover, loadEnv, checkNodeEligibility, loadBlueprints, workspaceFreeDiskBytes, preferCapability, Ledger, resolveTier0, WarmWorkerPool } from './index.js';
@@ -14,7 +15,8 @@ import { orderProviders, route, engineDirective, classifyCapability, configuredP
 const CLI_CAPABILITIES = { claude: ['code_heavy', 'long_doc'], codex: ['code_heavy'], gemini: ['visual_ui', 'long_doc'], agy: ['visual_ui', 'long_doc'] };
 
 export function createWorker({ token = process.env.WORKER_TOKEN, workspace = process.env.WORKSPACE || process.cwd(), maxConcurrency = Number(process.env.WORKER_CONCURRENCY || 1), execute, providerStates: defaults, accountFile, frontier_pool, scorecard, headroom, inferenceProviders, ledger, pool = new WarmWorkerPool(), readSources,
-  blueprints, kind = process.env.WORKER_KIND || 'cloud', detect = detectClis, run = runCli } = {}) {
+  blueprints, kind = process.env.WORKER_KIND || 'cloud', detect = detectClis, run = runCli,
+  projects = process.env.PROJECTS_CONFIG ? loadProjectPolicies(process.env.PROJECTS_CONFIG) : {} } = {}) {
   if (!token) throw new Error('WORKER_TOKEN is required');
   if (!Number.isInteger(maxConcurrency) || maxConcurrency < 1) throw new Error('Invalid worker concurrency');
   if (!['cloud', 'pc', 'local'].includes(kind)) throw new Error('Invalid worker kind');
@@ -57,6 +59,10 @@ export function createWorker({ token = process.env.WORKER_TOKEN, workspace = pro
         let body = ''; for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 1024*1024) return send(res,413,{error:'Request too large'}); }
         let job; try { job=JSON.parse(body); } catch { return send(res,400,{error:'Invalid JSON'}); }
         if (!job || typeof job.prompt !== 'string' || !job.prompt.trim()) return send(res,400,{error:'A prompt is required'});
+        if (job.background === true) {
+          const verdict = checkDispatch({ project: job.project, background: true, projects, approval: job.approval });
+          if (!verdict.allowed) return send(res,403,{error:verdict.reason, code:verdict.code});
+        }
         const result = execute ? await execute(job) : await executeJob(job, workspace, { providerStates: defaults, accountFile, scorecard, headroom, inferenceProviders: apis(), tokenBank, ledger, pool, readSources, blueprints, kind, detect, run });
         return send(res,200,{result});
       } finally { active--; }

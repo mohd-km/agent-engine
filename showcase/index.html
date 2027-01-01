@@ -59,7 +59,7 @@
         <div class="container">
           <div class="eyebrow">OPEN-SOURCE ENGINE</div>
           <h1 class="hero-title">Multi-Node Agent Engine</h1>
-          <p class="hero-thesis">The Multi-Node Agent Engine assigns work to a computer and an assistant based on the files, tools and resources the job needs. Each job asks for a level of effort, not a model name, and the engine picks the model from the live catalog. It reads each account's remaining quota just before a job starts and moves work to a reserve account only when the main ones run low. Text-only services never get jobs that write files, run code or use a browser. Its decision record shows what it ruled out, where the job can run and when it needs to wait.</p>
+          <p class="hero-thesis">The Multi-Node Agent Engine assigns work to a computer and an assistant based on the files, tools and resources the job needs. Each job asks for a level of effort, not a model name, and the engine picks the model from the live catalog. It splits a request with several parts into subtasks and starts them in parallel after one live quota check, moving work to a reserve account only when the main ones run low. Text-only services never get jobs that write files, run code or use a browser. Every project stays manual until you let it run in the background, a second assistant from a different vendor reviews each diff without touching it, and you can steer, cancel, retry or move a job between cloud and PC while it runs.</p>
           <div class="hero-actions">
             <a href="#prototype" class="btn btn-primary">Sample dispatch</a>
           </div>
@@ -189,6 +189,10 @@
                   <label class="ctx-toggle-pill" for="pc-offline-toggle">
                     <input type="checkbox" id="pc-offline-toggle" />
                     <span>Local PC Asleep / Offline</span>
+                  </label>
+                  <label class="ctx-toggle-pill" for="background-manual-toggle">
+                    <input type="checkbox" id="background-manual-toggle" />
+                    <span>Background Run on a Manual Project</span>
                   </label>
                 </div>
 
@@ -398,7 +402,7 @@
           </div>
 
           <div class="safeguards-block">
-            <div class="section-kicker" style="margin-bottom:8px;">UNDER THE HOOD &middot; 9 PRODUCTION SAFEGUARDS</div>
+            <div class="section-kicker" style="margin-bottom:8px;">UNDER THE HOOD &middot; 14 PRODUCTION SAFEGUARDS</div>
             <div class="safeguards-grid">
               <article class="safeguard-card">
                 <h4>1. Attachment-Aware Contextual Intake</h4>
@@ -435,6 +439,26 @@
               <article class="safeguard-card">
                 <h4>9. 7-Day Execution-Trail Loop Auditor</h4>
                 <p>A weekly review flags repeated runs and time spent waiting for capacity so I can decide what to automate.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>10. Per-Project Autonomy Gate</h4>
+                <p>Every project starts manual. Background work is refused until the project says autonomy: auto or you approve that one run.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>11. Parallel Front Door</h4>
+                <p>A request with several parts becomes subtasks on code, write, browse or text lanes. Independent parts start together across cloud and PC after one quota check.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>12. Cross-Vendor Diff Review and Rescue</h4>
+                <p>A second assistant from a different vendor reads each diff, read-only, and looks for problems. Small diffs go inline; large ones it collects itself. The same path helps a stuck job find its next step.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>13. Mid-Flight Job Controls</h4>
+                <p>Steer a running job with a note, cancel it, retry it, move it between cloud and PC, or read its diff, all behind one token.</p>
+              </article>
+              <article class="safeguard-card">
+                <h4>14. Friction-to-Repair Scanner</h4>
+                <p>Plain code reads the event log, groups failures that keep coming back and proposes a fix for each, with zero tokens spent.</p>
               </article>
             </div>
           </div>
